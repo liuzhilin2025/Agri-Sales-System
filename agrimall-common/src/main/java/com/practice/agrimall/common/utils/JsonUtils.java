@@ -30,12 +30,14 @@ public class JsonUtils {
     ));
 
     static {
+        // JSON 转 Java 对象时，如果 JSON 里有 Java 类没有的字段，不报错
         OBJECT_MAPPER.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
         OBJECT_MAPPER.configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false);
         OBJECT_MAPPER.registerModule(new JavaTimeModule());
     }
 
     @SneakyThrows
+    // 将对象转换为 JSON 字符串
     public static String toJsonString(Object obj) {
         return OBJECT_MAPPER.writeValueAsString(obj);
     }
@@ -45,9 +47,9 @@ public class JsonUtils {
             return "null";
         }
         try {
-            JsonNode node = OBJECT_MAPPER.valueToTree(obj);
-            maskNode(node);
-            return OBJECT_MAPPER.writeValueAsString(node);
+            JsonNode node = OBJECT_MAPPER.valueToTree(obj); // 将对象转换为 JSON 树
+            maskNode(node);                                 // 对敏感字段进行脱敏
+            return OBJECT_MAPPER.writeValueAsString(node);  // 将树转换为 JSON 字符串
         } catch (Exception e) {
             return "[日志序列化失败]";
         }
@@ -97,5 +99,14 @@ public class JsonUtils {
             return value.length() > 8 ? value.substring(0, 8) + "******" : "******";
         }
         return "****";
+    }
+
+    /**
+     * 初始化 ObjectMapper，供 JacksonConfig 调用，统一序列化行为
+     *
+     * @param objectMapper
+     */
+    public static void init(ObjectMapper objectMapper) {
+        OBJECT_MAPPER = objectMapper;
     }
 }

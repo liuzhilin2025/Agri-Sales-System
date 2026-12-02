@@ -1,5 +1,6 @@
 package com.practice.agrimall.common.exception;
 
+import cn.dev33.satoken.exception.NotLoginException;
 import com.practice.agrimall.common.enums.ResultCodeEnum;
 import com.practice.agrimall.common.utils.Result;
 import jakarta.servlet.http.HttpServletRequest;
@@ -87,4 +88,11 @@ public class GlobalExceptionHandler {
         log.error("{} request error, ", request.getRequestURI(), e);
         return Result.fail(ResultCodeEnum.SYSTEM_ERROR);
     }
+
+    @ExceptionHandler(NotLoginException.class)
+    @ResponseBody
+    public Result<Object> handleNotLogin(NotLoginException e) {
+        return Result.fail(ResultCodeEnum.UNAUTHORIZED);
+    }
+
 }

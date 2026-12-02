@@ -11,7 +11,7 @@ import com.practice.agrimall.common.exception.BizException;
 import com.practice.agrimall.common.mapper.UserMapper;
 import com.practice.agrimall.user.enums.LoginTypeEnum;
 import com.practice.agrimall.user.enums.UserStatusEnum;
-import com.practice.agrimall.user.enums.UserTypesEnum;
+import com.practice.agrimall.common.enums.UserTypesEnum;
 import com.practice.agrimall.user.enums.VerifyCodeTypeEnum;
 import com.practice.agrimall.user.model.LoginUserReqVO;
 import com.practice.agrimall.user.model.LoginUserRspVO;
@@ -45,7 +45,6 @@ import java.util.concurrent.TimeUnit;
  * @Version: v1.0.0
  * @Description:
  **/
-
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -55,7 +54,7 @@ public class UserServiceImpl implements UserService {
     private final PasswordEncoder passwordEncoder;
     private final Executor bizExecutor;
     private final StringRedisTemplate stringRedisTemplate;
-    private final RedisTemplate<String, Object> redisTemplate;
+
     /**
      * 验证码校验 Lua 脚本
      */
@@ -113,7 +112,7 @@ public class UserServiceImpl implements UserService {
         String mobile = vo.getMobile();
         String password = vo.getPassword();
         UserTypesEnum type = UserTypesEnum.getByCode(vo.getUserType());
-        if (type == null) {
+        if (type == null || type == UserTypesEnum.ADMIN) {
             throw new BizException(ResultCodeEnum.USER_TYPE_INVALID);
         }
 
@@ -286,12 +285,14 @@ public class UserServiceImpl implements UserService {
 
         // 发送频率限制：检查是否在 60 秒内重复发送
         String limitKey = VERIFY_CODE_LIMIT_KEY_PREFIX + verifyCodeType.getPurpose() + ":" + mobile;
-        if (redisTemplate.hasKey(limitKey)) {
+        Boolean firstSend = stringRedisTemplate.opsForValue()
+                .setIfAbsent(limitKey, "1", VERIFY_CODE_LIMIT_SECONDS, TimeUnit.SECONDS);
+        if (!Boolean.TRUE.equals(firstSend)) {
             throw new BizException(ResultCodeEnum.VERIFY_CODE_SEND_TOO_FREQUENT);
         }
         String purpose = verifyCodeType.getPurpose();
 
-        // 4. 每日发送次数限制：同一手机号、同一场景，每天最多 10 条（Lua 原子：先判后增）
+        // 每日发送次数限制：同一手机号、同一场景，每天最多 10 条（Lua 原子：先判后增）
         String dailyLimitKey = VERIFY_CODE_DAILY_LIMIT_KEY_PREFIX + purpose
                 + ":" + mobile + ":" + LocalDate.now();
         checkDailySendLimit(dailyLimitKey, mobile);

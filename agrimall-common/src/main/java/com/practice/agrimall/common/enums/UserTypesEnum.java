@@ -1,4 +1,4 @@
-package com.practice.agrimall.user.enums;
+package com.practice.agrimall.common.enums;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;

@@ -17,6 +17,7 @@ public enum ResultCodeEnum implements BaseExceptionInterface {
     // ----------- 通用异常状态码 -----------
     SYSTEM_ERROR("10000", "出错啦，后台小哥正在努力修复中..."),
     PARAM_NOT_VALID("10001", "参数错误"),
+    FORBIDDEN("10002", "无权限访问"),
 
     // ----------- 业务异常状态码 -----------
 
@@ -36,6 +37,9 @@ public enum ResultCodeEnum implements BaseExceptionInterface {
     LOGIN_FAIL_TOO_MANY("20012", "密码错误次数过多，请 30 分钟后再试"),
     UNAUTHORIZED("20013", "未登录，请先登录"),
     USER_LOGIN_CREDENTIAL_ERROR("20014", "手机号或密码错误"),
+
+    // 商品模块异常状态码
+    GOODS_NOT_EXIST("30001", "商品不存在"),
     ;
 
     // 异常码
