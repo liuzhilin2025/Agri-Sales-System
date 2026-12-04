@@ -1,0 +1,15 @@
+        UserTypesEnum userTypeEnum = UserTypesEnum.getByCode(user.getUserType());
+        UserStatusEnum statusEnum = UserStatusEnum.getByCode(user.getStatus());
+
+        return UserProfileRspVO.builder()
+                .id(user.getId())
+                .username(user.getUsername())
+                .nickname(user.getNickname())
+                .mobile(user.getMobile())
+                .avatar(user.getAvatar())
+                .userType(user.getUserType())
+                .userTypeDesc(userTypeEnum == null ? null : userTypeEnum.getDescription())
+                .status(user.getStatus())
+                .statusDesc(statusEnum == null ? null : statusEnum.getDescription())
+                .createTime(user.getCreateTime())
+                .build();

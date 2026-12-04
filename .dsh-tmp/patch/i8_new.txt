@@ -1,0 +1,5 @@
+        // 3. 先做次数限制、再校验验证码：否则达到上限时验证码已被消费，用户还得重新发码
+        checkChangeMobileDailyLimit(userId);
+
+        // 4. 校验新号验证码（一次性，校验通过即从 Redis 删除）
+        checkVerifyCode(dto.getCode(), dto.getMobile(), VerifyCodeTypeEnum.CHANGE_MOBILE_NEW.getPurpose());

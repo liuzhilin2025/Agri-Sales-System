@@ -15,6 +15,9 @@ public enum VerifyCodeTypeEnum {
 
     REGISTER(1, "register", "注册"),
     LOGIN(2, "login", "登录"),
+    CHANGE_MOBILE_OLD(3, "verify_oldMobile", "换绑旧手机号验证"),
+    CHANGE_MOBILE_NEW(4, "verify_newMobile", "换绑新手机号验证"),
+    RESET_PASSWORD(5, "reset_password", "重置密码");
     ;
 
     // 类型值

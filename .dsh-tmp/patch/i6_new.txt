@@ -1,0 +1,51 @@
+    /**
+     * 执行换绑手机号
+     */
+    @Override
+    public void updateMobile(UpdateMobileReqDTO dto) {
+        User current = getCurrentEnabledUser();
+        Long userId = current.getId();
+        String tokenKey = CHANGE_MOBILE_TOKEN_PREFIX + userId;
+
+        // 1. 校验换绑令牌：必须先用旧手机号验证通过，防止跳过第一步直接改号
+        String cached = stringRedisTemplate.opsForValue().get(tokenKey);
+        if (cached == null || !cached.equals(dto.getToken())) {
+            throw new BizException(ResultCodeEnum.MOBILE_CHANGE_TOKEN_INVALID);
+        }
+
+        // 2. 新号不能与当前号相同
+        if (dto.getMobile().equals(current.getMobile())) {
+            throw new BizException(ResultCodeEnum.USER_MOBILE_SAME);
+        }
+
+        // 3. 校验新号验证码（一次性，校验通过即从 Redis 删除）
+        checkVerifyCode(dto.getCode(), dto.getMobile(), VerifyCodeTypeEnum.CHANGE_MOBILE_NEW.getPurpose());
+
+        // 4. 每日换绑次数限制，防止账号被反复倒手
+        checkChangeMobileDailyLimit(userId);
+
+        // 5. 条件更新：仅当库里仍是旧号时才更新，防并发重复改绑
+        int rows;
+        try {
+            rows = userMapper.update(null, Wrappers.<User>lambdaUpdate()
+                    .set(User::getMobile, dto.getMobile())
+                    .set(User::getUpdateTime, LocalDateTime.now())
+                    .eq(User::getId, userId)
+                    .eq(User::getMobile, current.getMobile()));
+        } catch (DuplicateKeyException e) {
+            // 校验通过到落库之间被他人抢注，交给唯一索引兜底
+            throw new BizException(ResultCodeEnum.USER_MOBILE_EXISTS);
+        }
+        if (rows == 0) {
+            // 手机号已被其它请求改走，本次换绑凭证作废
+            throw new BizException(ResultCodeEnum.MOBILE_CHANGE_TOKEN_INVALID);
+        }
+
+        // 6. 一次性凭证用后即焚，并清掉旧号的登录失败计数
+        stringRedisTemplate.delete(tokenKey);
+        stringRedisTemplate.delete(LOGIN_FAIL_COUNT_KEY_PREFIX + current.getMobile());
+
+        // TODO 换绑成功后向旧手机号发送「号码已变更」通知短信（安全兜底，接入短信商后补）
+        log.info("换绑手机号成功, userId={}, old={}, new={}",
+                userId, maskMobile(current.getMobile()), maskMobile(dto.getMobile()));
+    }

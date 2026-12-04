@@ -3,6 +3,8 @@ package com.practice.agrimall.user.enums;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
+import java.util.Arrays;
+
 /**
  * @Author: 沃淇淋
  * @Date: 2026/11/24
@@ -20,4 +22,14 @@ public enum UserStatusEnum {
     private final Integer code;
     // 状态描述
     private final String description;
+
+    public static UserStatusEnum getByCode(Integer code) {
+        if (code == null) {
+            return null;
+        }
+        return Arrays.stream(values())
+                .filter(e -> e.code.equals(code))
+                .findFirst()
+                .orElse(null);
+    }
 }

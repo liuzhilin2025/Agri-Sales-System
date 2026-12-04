@@ -1,0 +1,80 @@
+    /**
+     * 取当前登录用户，并校验账号存在且处于启用状态
+     * 换绑手机号、修改资料等敏感操作统一走这里，避免各处漏校验
+     *
+     * @return 当前登录用户
+     */
+    private User getCurrentEnabledUser() {
+        Long userId = StpUtil.getLoginIdAsLong();
+        User user = userMapper.selectById(userId);
+        if (Objects.isNull(user)) {
+            StpUtil.logout();
+            throw new BizException(ResultCodeEnum.USER_NOT_EXIST);
+        }
+        if (!UserStatusEnum.ENABLED.getCode().equals(user.getStatus())) {
+            StpUtil.logout();
+            throw new BizException(ResultCodeEnum.USER_STATUS_DISABLED);
+        }
+        return user;
+    }
+
+    /**
+     * 校验并累加「当日换绑手机号次数」，超限直接拒绝
+     *
+     * @param userId 用户 ID
+     */
+    private void checkChangeMobileDailyLimit(Long userId) {
+        LocalDateTime now = LocalDateTime.now();
+        long secondsUntilMidnight = Math.max(Duration.between(
+                now, now.toLocalDate().plusDays(1).atStartOfDay()).getSeconds(), 1L);
+        String limitKey = CHANGE_MOBILE_DAILY_LIMIT_KEY_PREFIX + userId + ":" + LocalDate.now();
+
+        Long count = stringRedisTemplate.execute(checkAndIncrementDailyLimitScript,
+                Collections.singletonList(limitKey),
+                String.valueOf(CHANGE_MOBILE_DAILY_LIMIT),
+                String.valueOf(secondsUntilMidnight));
+
+        // fail-closed：拿不到计数就拒绝，否则限流等于没有
+        if (count == null) {
+            log.error("换绑手机号次数计数失败, userId={}", userId);
+            throw new BizException(ResultCodeEnum.SYSTEM_ERROR);
+        }
+        if (Long.valueOf(-1L).equals(count)) {
+            log.warn("换绑手机号次数已达上限, userId={}", userId);
+            throw new BizException(ResultCodeEnum.MOBILE_CHANGE_TOO_FREQUENT);
+        }
+    }
+
+    /**
+     * 通用发送验证码入口：只允许 注册 / 登录 两种场景
+     * 换绑场景必须走 /user/mobile/** 专用接口——那里才校验登录态与号码归属
+     *
+     * @param mobile   手机号
+     * @param typeCode 验证码类型码
+     */
+    @Override
+    public void sendVerifyCodeForScene(String mobile, Integer typeCode) {
+        VerifyCodeTypeEnum type = VerifyCodeTypeEnum.getByCode(typeCode);
+        if (type == null) {
+            throw new BizException(ResultCodeEnum.VERIFY_CODE_TYPE_ERROR);
+        }
+        if (type == VerifyCodeTypeEnum.CHANGE_MOBILE_OLD || type == VerifyCodeTypeEnum.CHANGE_MOBILE_NEW) {
+            throw new BizException(ResultCodeEnum.VERIFY_CODE_TYPE_ERROR);
+        }
+        if (!StringUtils.hasText(mobile) || !mobile.matches(MOBILE_REGEX)) {
+            throw new BizException(ResultCodeEnum.PARAM_NOT_VALID);
+        }
+        sendVerifyCode(mobile, type);
+    }
+
+    /**
+     * 给旧手机号发送验证码
+     */
+    @Override
+    public void sendVerifyCodeToOldMobile() {
+        User user = getCurrentEnabledUser();
+        if (!StringUtils.hasText(user.getMobile())) {
+            throw new BizException(ResultCodeEnum.USER_MOBILE_NOT_REGISTERED);
+        }
+        sendVerifyCode(user.getMobile(), VerifyCodeTypeEnum.CHANGE_MOBILE_OLD);
+    }

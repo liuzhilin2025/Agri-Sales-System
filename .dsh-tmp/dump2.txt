@@ -1,0 +1,4424 @@
+
+===== agrimall-app/pom.xml =====
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.practice.agrimall</groupId>
+        <artifactId>AgriMall</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>agrimall-app</artifactId>
+    <packaging>jar</packaging>
+
+    <name>agrimall-app</name>
+    <description>启动模块，负责整合所有业务模块</description>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <version>3.8.1</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- 引入订单模块 -->
+        <dependency>
+            <groupId>com.practice.agrimall</groupId>
+            <artifactId>agrimall-order</artifactId>
+        </dependency>
+
+        <!-- 引入用户模块 -->
+        <dependency>
+            <groupId>com.practice.agrimall</groupId>
+            <artifactId>agrimall-user</artifactId>
+        </dependency>
+
+        <!-- 引入商品模块 -->
+        <dependency>
+            <groupId>com.practice.agrimall</groupId>
+            <artifactId>agrimall-goods</artifactId>
+        </dependency>
+
+        <!-- Spring Boot Test 单元测试 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>
+
+===== agrimall-app/src/main/java/com/practice/agrimall/app/AgriMallApplication.java =====
+package com.practice.agrimall.app;
+
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.retry.annotation.EnableRetry;
+import org.springframework.scheduling.annotation.EnableScheduling;
+
+@SpringBootApplication(scanBasePackages = "com.practice.agrimall")
+@EnableRetry // 开启 Spring Retry 重试功能
+@EnableScheduling // 开启 Spring 定时任务功能
+public class AgriMallApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(AgriMallApplication.class, args);
+    }
+}
+
+===== agrimall-app/src/main/resources/application-dev.yml =====
+spring:
+  # 本地开发环境 MySQL 数据源配置
+  datasource:
+    # 连接地址：数据库名为 seckill（1.1 小节中创建的）
+    url: jdbc:mysql://localhost:3306/agri_mall?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    # 数据库用户名
+    username: root
+    # 数据库密码（改成你自己的密码）
+    password: my_password
+    # 数据库驱动类名
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # HikariCP 连接池配置
+    hikari:
+      # 连接池名称
+      pool-name: AgriMallHikariPool
+      # 最小空闲连接数
+      minimum-idle: 10
+      # 最大连接数
+      maximum-pool-size: 50
+      # 空闲连接超时时间（毫秒）
+      idle-timeout: 300000
+      # 连接最大存活时间（毫秒）
+      max-lifetime: 900000
+      # 获取连接超时时间（毫秒）
+      connection-timeout: 30000
+      # 连接测试语句
+      connection-test-query: SELECT 1
+
+  # Redis 配置
+  data:
+    redis:
+      # Redis 服务器地址
+      host: localhost
+      # Redis 服务器端口
+      port: 6379
+      # Redis 密码（默认为空，如果设置了密码请填写）
+
+      # 使用的数据库索引（默认 0）
+      database: 0
+      # 连接超时时间（毫秒）
+      timeout: 5000
+      # Lettuce 连接池配置（提升连接复用效率）
+      lettuce:
+        pool:
+          # 连接池最大连接数
+          max-active: 20
+          # 连接池最大空闲连接数
+          max-idle: 10
+          # 连接池最小空闲连接数
+          min-idle: 5
+          # 连接池最大阻塞等待时间（毫秒）
+          max-wait: 3000
+
+  rabbitmq: # RabbitMQ 配置
+    host: 127.0.0.1 # RabbitMQ 服务器地址
+    port: 5673 # AMQP 协议端口
+    username: agrimall # 用户名
+    password: Seckill2024ABC # 密码
+    virtual-host: /seckill # 虚拟主机
+    connection-timeout: 15000 # 连接超时时间（毫秒）
+    publisher-confirm-type: correlated # 开启生产者 Confirm，消息到达交换机后回调确认
+    publisher-returns: true # 开启 Return，消息无法路由到队列时回调退回
+    template:
+      mandatory: true # 配合 Return，无法路由时不静默丢弃消息
+    listener: # 消费者监听器配置
+      simple:
+        acknowledge-mode: manual # 开启手动 ACK，消费者处理成功后再确认消息
+        prefetch: 5 # 每个消费者最多持有 5 条未 ack 消息
+
+# MyBatis-Plus 开发环境专属配置
+mybatis-plus:
+  # classpath* 带星号，才能扫到 seckill-common jar 里的 xml
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-aliases-package: com.practice.agrimall.common.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    # 开发期打印 SQL，压测和上线一定要注释掉
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+===== agrimall-app/src/main/resources/application-prod.yml =====
+
+===== agrimall-app/src/main/resources/application.yml =====
+server:
+  port: 8080 # 项目启动端口
+
+spring:
+  # 只需要改这一个值，就能切换整个环境的配置
+  profiles:
+    active: dev # 激活哪个环境：dev=本地开发，prod=生产环境
+
+############## Sa-Token 配置 ##############
+sa-token:
+  # token 名称（同时也是 cookie 名称）
+  token-name: Authorization
+  # token 前缀（前端提交 Token 时需要带上此前缀）
+  token-prefix: Bearer
+  # token 有效期（单位：秒） 默认30天，-1 代表永久有效
+  timeout: 2592000
+  # token 最低活跃频率（单位：秒），如果 token 超过此时间没有访问系统就会被冻结，默认-1 代表不限制，永不冻结
+  active-timeout: -1
+  # 是否允许同一账号多地同时登录 （为 true 时允许一起登录, 为 false 时新登录挤掉旧登录）
+  is-concurrent: true
+  # 在多人登录同一账号时，是否共用一个 token （为 true 时所有登录共用一个 token, 为 false 时每次登录新建一个 token）
+  is-share: true
+  # token 风格（默认可取值：uuid、simple-uuid、random-32、random-64、random-128、tik）
+  token-style: uuid
+  # 是否输出操作日志
+  is-log: true
+===== agrimall-app/src/main/resources/log4j2-spring.xml =====
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Log4j2 配置（异步方案：全局异步 All Async）
+  ============================================================
+  异步通过 log4j2.component.properties 里的
+    Log4jContextSelector=org.apache.logging.log4j.core.async.AsyncLoggerContextSelector
+  实现，因此这里使用【普通 <Root> / <Logger>】，
+  绝对不要改成 <AsyncRoot> / <AsyncLogger>（混用会导致异步嵌套）
+  前置依赖：classpath 上必须有 com.lmax:disruptor
+  ============================================================
+-->
+<Configuration status="WARN" monitorInterval="30">
+
+    <!-- ==================== 全局属性 ==================== -->
+    <Properties>
+        <!-- 日志输出格式（控制台带颜色高亮）— 必须写在一行，多行会把换行和缩进也带进格式里 -->
+        <Property name="LOG_PATTERN">%d{yyyy-MM-dd HH:mm:ss.SSS} %highlight{%-5level} [%thread] %style{%logger{36}}{cyan} - %msg%n</Property>
+        <!-- 日志文件输出格式（不带颜色代码，方便日志收集系统解析） -->
+        <Property name="LOG_FILE_PATTERN">%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{50} - %msg%n</Property>
+        <!-- 日志存放路径 -->
+        <Property name="LOG_HOME">./logs</Property>
+        <!-- 应用名称（用于日志文件名前缀） -->
+        <Property name="APP_NAME">seckill</Property>
+    </Properties>
+
+    <!-- ==================== Appenders ==================== -->
+    <Appenders>
+
+        <!-- 控制台输出 -->
+        <Console name="Console" target="SYSTEM_OUT">
+            <PatternLayout pattern="${LOG_PATTERN}"/>
+        </Console>
+
+        <!-- ========== INFO / WARN 级别日志文件（滚动） ========== -->
+        <RollingRandomAccessFile name="InfoFile"
+                                 fileName="${LOG_HOME}/${APP_NAME}-info.log"
+                                 filePattern="${LOG_HOME}/${APP_NAME}-info.%d{yyyy-MM-dd}.%i.log.gz">
+            <Filters>
+                <!-- 1. 低于 INFO 的（DEBUG / TRACE）直接丢弃 -->
+                <ThresholdFilter level="INFO" onMatch="NEUTRAL" onMismatch="DENY"/>
+                <!-- 2. ERROR 及以上交给 ErrorFile，这里拒绝 -->
+                <ThresholdFilter level="ERROR" onMatch="DENY" onMismatch="ACCEPT"/>
+            </Filters>
+            <PatternLayout pattern="${LOG_FILE_PATTERN}"/>
+            <Policies>
+                <!-- 按天滚动 -->
+                <TimeBasedTriggeringPolicy interval="1"/>
+                <!-- 单个文件最大 50MB -->
+                <SizeBasedTriggeringPolicy size="50MB"/>
+            </Policies>
+            <!-- 默认滚动策略：按天 + 大小双维度，保留 30 天 -->
+            <DefaultRolloverStrategy max="30">
+                <Delete basePath="${LOG_HOME}" maxDepth="1">
+                    <IfFileName glob="${APP_NAME}-info.*.log.gz"/>
+                    <IfLastModified age="30d"/>
+                </Delete>
+            </DefaultRolloverStrategy>
+        </RollingRandomAccessFile>
+
+        <!-- ========== ERROR 级别日志文件（滚动） ========== -->
+        <RollingRandomAccessFile name="ErrorFile"
+                                 fileName="${LOG_HOME}/${APP_NAME}-error.log"
+                                 filePattern="${LOG_HOME}/${APP_NAME}-error.%d{yyyy-MM-dd}.%i.log.gz">
+            <Filters>
+                <!-- 只记录 ERROR 及以上级别 -->
+                <ThresholdFilter level="ERROR" onMatch="ACCEPT" onMismatch="DENY"/>
+            </Filters>
+            <PatternLayout pattern="${LOG_FILE_PATTERN}"/>
+            <Policies>
+                <!-- 按天滚动 -->
+                <TimeBasedTriggeringPolicy interval="1"/>
+                <!-- 单个文件最大 50MB -->
+                <SizeBasedTriggeringPolicy size="50MB"/>
+            </Policies>
+            <DefaultRolloverStrategy max="30">
+                <Delete basePath="${LOG_HOME}" maxDepth="1">
+                    <IfFileName glob="${APP_NAME}-error.*.log.gz"/>
+                    <IfLastModified age="30d"/>
+                </Delete>
+            </DefaultRolloverStrategy>
+        </RollingRandomAccessFile>
+
+    </Appenders>
+
+    <!-- ==================== Loggers ==================== -->
+    <Loggers>
+
+        <!-- ===== 生产环境：只写文件，不输出到控制台 ===== -->
+        <SpringProfile name="prod">
+            <Root level="INFO">
+                <AppenderRef ref="InfoFile"/>
+                <AppenderRef ref="ErrorFile"/>
+            </Root>
+        </SpringProfile>
+
+        <!-- ===== 其他所有环境（dev / local / test / 未指定）：控制台 + 文件 ===== -->
+        <SpringProfile name="!prod">
+
+            <Root level="INFO">
+                <AppenderRef ref="Console"/>
+                <AppenderRef ref="InfoFile"/>
+                <AppenderRef ref="ErrorFile"/>
+            </Root>
+
+            <!-- 业务代码：放开到 DEBUG。additivity=false 防止日志重复输出 -->
+            <Logger name="com.practice.flashsale" level="DEBUG" additivity="false">
+                <AppenderRef ref="Console"/>
+                <AppenderRef ref="InfoFile"/>
+                <AppenderRef ref="ErrorFile"/>
+            </Logger>
+
+            <!-- MyBatis-Plus SQL：压测时把 level 改成 INFO，或整段注释掉 -->
+            <Logger name="com.practice.flashsale.common.mapper" level="DEBUG" additivity="false">
+                <AppenderRef ref="Console"/>
+                <AppenderRef ref="InfoFile"/>
+            </Logger>
+
+        </SpringProfile>
+
+    </Loggers>
+</Configuration>
+
+===== agrimall-app/src/main/resources/log4j2.component.properties =====
+# 指定 Log4j2 使用异步 Logger 上下文选择器（基于 Disruptor 无锁队列）
+Log4jContextSelector=org.apache.logging.log4j.core.async.AsyncLoggerContextSelector
+===== agrimall-app/src/test/java/com/practice/agrimall/app/AppTest.java =====
+package com.practice.agrimall.app;
+
+import junit.framework.Test;
+import junit.framework.TestCase;
+import junit.framework.TestSuite;
+
+/**
+ * Unit test for simple App.
+ */
+public class AppTest 
+    extends TestCase
+{
+    /**
+     * Create the test case
+     *
+     * @param testName name of the test case
+     */
+    public AppTest( String testName )
+    {
+        super( testName );
+    }
+
+    /**
+     * @return the suite of tests being tested
+     */
+    public static Test suite()
+    {
+        return new TestSuite( AppTest.class );
+    }
+
+    /**
+     * Rigourous Test :-)
+     */
+    public void testApp()
+    {
+        assertTrue( true );
+    }
+}
+
+===== agrimall-common/pom.xml =====
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.practice.agrimall</groupId>
+        <artifactId>AgriMall</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>agrimall-common</artifactId>
+    <packaging>jar</packaging>
+    <name>agrimall-common</name>
+    <description>公共模块，存放统一响应对象、自定义异常、工具类等各个业务模块共用的代码</description>
+
+
+    <dependencies>
+        <!-- ===== Web ===== -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+
+        <!-- ===== JSON ===== -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <!-- 支持 LocalDateTime 等 Java 8 时间类型 -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jsr310</artifactId>
+        </dependency>
+
+        <!-- ===== AOP 切面（接口日志用） ===== -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aop</artifactId>
+        </dependency>
+
+        <!-- Spring Retry 重试框架 -->
+        <dependency>
+            <groupId>org.springframework.retry</groupId>
+            <artifactId>spring-retry</artifactId>
+        </dependency>
+
+        <!-- SaToken 权限认证框架（适配 Spring Boot 3） -->
+        <dependency>
+            <groupId>cn.dev33</groupId>
+            <artifactId>sa-token-spring-boot3-starter</artifactId>
+        </dependency>
+
+        <!-- Sa-Token 整合 RedisTemplate -->
+        <dependency>
+            <groupId>cn.dev33</groupId>
+            <artifactId>sa-token-redis-template</artifactId>
+        </dependency>
+
+        <!-- 提供 Redis 连接池 -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-pool2</artifactId>
+        </dependency>
+
+        <!-- Hutool 工具类库 -->
+        <dependency>
+            <groupId>cn.hutool</groupId>
+            <artifactId>hutool-all</artifactId>
+        </dependency>
+
+        <!-- Redisson（提供布隆过滤器等高级数据结构） -->
+        <dependency>
+            <groupId>org.redisson</groupId>
+            <artifactId>redisson</artifactId>
+        </dependency>
+
+        <!-- Caffeine 本地缓存 -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
+
+        <!-- Spring Boot AMQP（整合 RabbitMQ） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-amqp</artifactId>
+        </dependency>
+
+
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+
+        <!-- ===== 参数校验 ===== -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+
+        <!-- ===== MyBatis-Plus（版本由父 pom 统一管理） ===== -->
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
+        </dependency>
+        <!-- v3.5.9+ 分页插件被拆分，用分页必须单独引入 -->
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-jsqlparser</artifactId>
+        </dependency>
+
+        <!-- ===== MySQL 驱动 ===== -->
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- ===== 测试 ===== -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Spring Data Redis -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+    </dependencies>
+</project>
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/aspect/ApiOperationLog.java =====
+package com.practice.agrimall.common.aspect;
+
+import java.lang.annotation.*;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/23
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Retention(RetentionPolicy.RUNTIME) // 注解的保留策略为运行时保留
+@Target(ElementType.METHOD) // 指定注解只能加在方法上，不能加在类、字段等上面
+@Documented // 注解会被包含在 JavaDoc 中
+public @interface ApiOperationLog {
+    /**
+     * API 功能描述
+     *
+     * @return
+     */
+    String description() default "";
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/aspect/ApiOperationLogAspect.java =====
+package com.practice.agrimall.common.aspect;
+
+import com.practice.agrimall.common.utils.JsonUtils;
+import lombok.extern.slf4j.Slf4j;
+import org.aspectj.lang.ProceedingJoinPoint;
+import org.aspectj.lang.annotation.Around;
+import org.aspectj.lang.annotation.Aspect;
+import org.aspectj.lang.annotation.Pointcut;
+import org.aspectj.lang.reflect.MethodSignature;
+import org.springframework.stereotype.Component;
+
+import java.lang.reflect.Method;
+import java.util.Arrays;
+import java.util.stream.Collectors;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/23
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Aspect
+@Component
+@Slf4j
+public class ApiOperationLogAspect {
+    @Pointcut("@annotation(com.practice.agrimall.common.aspect.ApiOperationLog)")
+    public void apiOperationLog() {
+    }
+
+    @Around("apiOperationLog()")
+    public Object doAround(ProceedingJoinPoint joinPoint) throws Throwable {
+        long startTime = System.currentTimeMillis();
+
+        String className = joinPoint.getTarget().getClass().getSimpleName();
+        String methodName = joinPoint.getSignature().getName();
+
+        Object[] args = joinPoint.getArgs();
+        String argsJsonStr = Arrays.stream(args)
+                .map(JsonUtils::toMaskedJsonString)
+                .collect(Collectors.joining(", "));
+
+        String description = getApiOperationLogDescription(joinPoint);
+
+        log.info("====== 请求开始: [{}], 入参: {}, 请求类: {}, 请求方法: {} =================================== ",
+                description, argsJsonStr, className, methodName);
+
+        Object result = joinPoint.proceed();
+
+        long executionTime = System.currentTimeMillis() - startTime;
+
+        log.info("====== 请求结束: [{}], 耗时: {}ms, 出参: {} =================================== ",
+                description, executionTime, JsonUtils.toMaskedJsonString(result));
+
+        return result;
+    }
+
+    private String getApiOperationLogDescription(ProceedingJoinPoint joinPoint) {
+        MethodSignature signature = (MethodSignature) joinPoint.getSignature();
+        Method method = signature.getMethod();
+        ApiOperationLog apiOperationLog = method.getAnnotation(ApiOperationLog.class);
+        return apiOperationLog.description();
+    }
+}
+===== agrimall-common/src/main/java/com/practice/agrimall/common/config/JacksonConfig.java =====
+package com.practice.agrimall.common.config;
+
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.fasterxml.jackson.datatype.jsr310.deser.LocalDateDeserializer;
+import com.fasterxml.jackson.datatype.jsr310.deser.LocalDateTimeDeserializer;
+import com.fasterxml.jackson.datatype.jsr310.deser.LocalTimeDeserializer;
+import com.fasterxml.jackson.datatype.jsr310.deser.YearMonthDeserializer;
+import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateSerializer;
+import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateTimeSerializer;
+import com.fasterxml.jackson.datatype.jsr310.ser.LocalTimeSerializer;
+import com.fasterxml.jackson.datatype.jsr310.ser.YearMonthSerializer;
+import com.practice.agrimall.common.constant.DateConstants;
+import com.practice.agrimall.common.utils.JsonUtils;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.YearMonth;
+import java.util.TimeZone;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/1
+ * @Version: v1.0.0
+ * @Description: 配置自定义的 Jackson
+ **/
+@Configuration
+public class JacksonConfig {
+
+    @Bean
+    public ObjectMapper objectMapper() {
+        // 初始化一个 ObjectMapper 对象，用于自定义 Jackson 的行为
+        ObjectMapper objectMapper = new ObjectMapper();
+
+        // 忽略未知属性
+        objectMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+        objectMapper.configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false);
+        // 设置凡是为 null 的字段，返参中均不返回，请根据项目组约定是否开启
+        // objectMapper.setSerializationInclusion(JsonInclude.Include.NON_NULL);
+
+        // 设置时区
+        objectMapper.setTimeZone(TimeZone.getTimeZone("Asia/Shanghai"));
+
+        // JavaTimeModule 用于指定序列化和反序列化规则
+        JavaTimeModule javaTimeModule = new JavaTimeModule();
+
+        // 支持 LocalDateTime、LocalDate、LocalTime
+        javaTimeModule.addSerializer(LocalDateTime.class, new LocalDateTimeSerializer(DateConstants.DATE_FORMAT_Y_M_D_H_M_S));
+        javaTimeModule.addDeserializer(LocalDateTime.class, new LocalDateTimeDeserializer(DateConstants.DATE_FORMAT_Y_M_D_H_M_S));
+        javaTimeModule.addSerializer(LocalDate.class, new LocalDateSerializer(DateConstants.DATE_FORMAT_Y_M_D));
+        javaTimeModule.addDeserializer(LocalDate.class, new LocalDateDeserializer(DateConstants.DATE_FORMAT_Y_M_D));
+        javaTimeModule.addSerializer(LocalTime.class, new LocalTimeSerializer(DateConstants.DATE_FORMAT_H_M_S));
+        javaTimeModule.addDeserializer(LocalTime.class, new LocalTimeDeserializer(DateConstants.DATE_FORMAT_H_M_S));
+        // 支持 YearMonth
+        javaTimeModule.addSerializer(YearMonth.class, new YearMonthSerializer(DateConstants.DATE_FORMAT_Y_M));
+        javaTimeModule.addDeserializer(YearMonth.class, new YearMonthDeserializer(DateConstants.DATE_FORMAT_Y_M));
+
+        objectMapper.registerModule(javaTimeModule);
+
+        // 初始化 JsonUtils 中的 ObjectMapper
+        JsonUtils.init(objectMapper);
+
+        return objectMapper;
+    }
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/config/MybatisPlusConfig.java =====
+package com.practice.agrimall.common.config;
+
+import com.baomidou.mybatisplus.annotation.DbType;
+import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.BlockAttackInnerInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.OptimisticLockerInnerInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
+import org.mybatis.spring.annotation.MapperScan;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/24
+ * @Version: v1.0.0
+ * @Description: MyBatis-Plus 全局配置
+ **/
+@Configuration
+@MapperScan("com.practice.agrimall.common.mapper")
+public class MybatisPlusConfig {
+
+    @Bean
+    public MybatisPlusInterceptor mybatisPlusInterceptor() {
+        MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
+
+        // 乐观锁
+        interceptor.addInnerInterceptor(new OptimisticLockerInnerInterceptor());
+
+        // 防止全表更新与删除
+        interceptor.addInnerInterceptor(new BlockAttackInnerInterceptor());
+
+        // 分页插件
+        PaginationInnerInterceptor pagination = new PaginationInnerInterceptor(DbType.MYSQL);
+        pagination.setMaxLimit(500L);
+        interceptor.addInnerInterceptor(pagination);
+
+        return interceptor;
+    }
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/config/PasswordEncoderConfig.java =====
+package com.practice.agrimall.common.config;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/24
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Configuration
+public class PasswordEncoderConfig {
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/config/RedisConfig.java =====
+package com.practice.agrimall.common.config;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
+import org.springframework.data.redis.serializer.StringRedisSerializer;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/27
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Configuration
+public class RedisConfig {
+
+    @Bean
+    public RedisTemplate<String, Object> redisTemplate(RedisConnectionFactory connectionFactory) {
+        RedisTemplate<String, Object> redisTemplate = new RedisTemplate<>();
+        // 设置连接工厂
+        redisTemplate.setConnectionFactory(connectionFactory);
+
+        // Key 使用 String 序列化
+        StringRedisSerializer stringRedisSerializer = new StringRedisSerializer();
+        redisTemplate.setKeySerializer(stringRedisSerializer);
+        redisTemplate.setHashKeySerializer(stringRedisSerializer);
+
+        // Value 使用 JSON 序列化
+        GenericJackson2JsonRedisSerializer jsonRedisSerializer = new GenericJackson2JsonRedisSerializer();
+        redisTemplate.setValueSerializer(jsonRedisSerializer);
+        redisTemplate.setHashValueSerializer(jsonRedisSerializer);
+
+        redisTemplate.afterPropertiesSet();
+        return redisTemplate;
+    }
+
+    /**
+     * 验证码校验并删除的 Lua 脚本
+     * 注意：RedisTemplate 的泛型在运行时会被擦除，所以这个 Bean 靠方法名区分
+     */
+    @Bean
+    public DefaultRedisScript<Long> checkAndDeleteVerifyCodeScript() {
+        DefaultRedisScript<Long> script = new DefaultRedisScript<>();
+        // 从 classpath 的 lua 目录下加载脚本文件
+        script.setLocation(new ClassPathResource("lua/check_and_delete_verify_code.lua"));
+        // 指定脚本返回值类型
+        script.setResultType(Long.class);
+        return script;
+    }
+
+    /**
+     * 登录失败计数的 Lua 脚本
+     */
+    @Bean
+    public DefaultRedisScript<Long> checkAndIncrementLoginFailScript() {
+        DefaultRedisScript<Long> script = new DefaultRedisScript<>();
+        script.setLocation(new ClassPathResource("lua/check_and_increment_login_fail_count.lua"));
+        script.setResultType(Long.class);
+        return script;
+    }
+
+    /**
+     * 验证码每日发送次数限制的 Lua 脚本
+     */
+    @Bean
+    public DefaultRedisScript<Long> checkAndIncrementDailyLimitScript() {
+        DefaultRedisScript<Long> script = new DefaultRedisScript<>();
+        script.setLocation(new ClassPathResource("lua/check_and_increment_daily_limit.lua"));
+        script.setResultType(Long.class);
+        return script;
+    }
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/config/SaTokenConfig.java =====
+package com.practice.agrimall.common.config;
+
+import cn.dev33.satoken.interceptor.SaInterceptor;
+import cn.dev33.satoken.router.SaRouter;
+import cn.dev33.satoken.stp.StpUtil;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/23
+ * @Version: v1.0.0
+ * @Description: SaToken配置类
+ **/
+@Configuration
+public class SaTokenConfig implements WebMvcConfigurer {
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        // 注册 Saoken 拦截器，打开注解式鉴权功能
+        registry.addInterceptor(new SaInterceptor(handle -> {
+            // 登出接口，需要登陆
+            SaRouter.match("/user/logout", r -> StpUtil.checkLogin());
+        })).addPathPatterns("/**")
+                .excludePathPatterns("/user/login", "/user/register", "/user/code/send");
+    }
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/config/ThreadPoolConfig.java =====
+package com.practice.agrimall.common.config;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+
+import java.util.concurrent.Executor;
+import java.util.concurrent.ThreadPoolExecutor;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/27
+ * @Version: v1.0.0
+ * @Description: 自定义线程池配置（用于异步任务，如发送短信验证码等场景）
+ **/
+@Configuration
+public class ThreadPoolConfig {
+    @Value("${thread.pool.core-pool-size:2}")
+    private int corePoolSize;
+
+    @Value("${thread.pool.max-pool-size:5}")
+    private int maxPoolSize;
+
+    @Value("${thread.pool.queue-capacity:100}")
+    private int queueCapacity;
+
+    @Value("${thread.pool.keep-alive-seconds:60}")
+    private int keepAliveSeconds;
+
+    @Bean("bizExecutor")
+    public Executor bizExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        // 核心线程数
+        executor.setCorePoolSize(corePoolSize);
+        // 最大线程数
+        executor.setMaxPoolSize(maxPoolSize);
+        // 队列容量
+        executor.setQueueCapacity(queueCapacity);
+        // 空闲线程存活时间（超过核心线程数的线程，空闲超过该时间会被回收）
+        executor.setKeepAliveSeconds(keepAliveSeconds);
+        // 线程名前缀（方便在日志中识别）
+        executor.setThreadNamePrefix("biz-task-");
+        // 拒绝策略：由调用线程处理（即同步执行，不会丢弃任务）
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+        // 等待所有任务结束后再关闭线程池
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        // 优雅关闭等待时间（秒）：应用关闭时最多等待 30 秒，超时会强制关闭
+        executor.setAwaitTerminationSeconds(30);
+        executor.initialize();
+        return executor;
+    }
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/constant/DateConstants.java =====
+package com.practice.agrimall.common.constant;
+
+import java.time.format.DateTimeFormatter;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/1
+ * @Version: v1.0.0
+ * @Description: 日期常量
+ **/
+public class DateConstants {
+
+    /**
+     * 年-月-日 时:分:秒
+     */
+    public static final DateTimeFormatter DATE_FORMAT_Y_M_D_H_M_S = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    /**
+     * 年-月-日
+     */
+    public static final DateTimeFormatter DATE_FORMAT_Y_M_D = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+
+    /**
+     * 时:分:秒
+     */
+    public static final DateTimeFormatter DATE_FORMAT_H_M_S = DateTimeFormatter.ofPattern("HH:mm:ss");
+
+    /**
+     * 年-月
+     */
+    public static final DateTimeFormatter DATE_FORMAT_Y_M = DateTimeFormatter.ofPattern("yyyy-MM");
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/entity/Address.java =====
+package com.practice.agrimall.common.entity;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableLogic;
+import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/3
+ * @Version: v1.0.0
+ * @Description: 收货地址
+ **/
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@TableName("sys_address")
+public class Address {
+
+    @TableId(value = "id", type = IdType.AUTO)
+    private Long id;
+
+    private Long userId;
+
+    private String receiver;
+
+    private String mobile;
+
+    /**
+     * 省份
+     */
+    private String province;
+
+    /**
+     * 城市
+     */
+    private String city;
+
+    /**
+     * 区/县
+     */
+    private Boolean district;
+
+    /**
+     * 详细地址 (街道、门牌号等)
+     */
+    private String detail;
+
+    /**
+     * 是否默认地址 (1:是, 0:否)
+     */
+    private Integer isDefault;
+
+    private LocalDateTime createTime;
+
+    /**
+     * 是否删除（0:未删除 1:已删除）
+     */
+    @TableLogic
+    private Integer deleted;
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/entity/Category.java =====
+package com.practice.agrimall.common.entity;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/1
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+@TableName("sys_category")
+public class Category {
+
+    @TableId(value = "id", type = IdType.AUTO)
+    private Long id;
+
+    /**
+     * 父级分类ID（0表示顶级分类）
+     */
+    private Long parentId;
+
+    /**
+     * 分类名称
+     */
+    private String name;
+
+    /**
+     * 层级（1:一级分类 2:二级分类 3:三级分类）
+     */
+    private Integer level;
+
+    /**
+     * 分类图标URL
+     */
+    private String icon;
+
+    /**
+     * 排序值（数字越小越靠前）
+     */
+    private Integer sort;
+
+    /**
+     * 状态（0:禁用 1:启用）
+     */
+    private Integer status;
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/entity/FarmerApplication.java =====
+package com.practice.agrimall.common.entity;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/2
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+@TableName("sys_farmerapply")
+public class FarmerApplication {
+
+    @TableId(value = "id", type = IdType.AUTO)
+    private Long id;
+
+    private Long userId;
+
+    private String realName;
+
+    private String idCard;
+
+    private String mobile;
+
+    private String region;
+
+    private String productScope;
+
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private List<String> materialUrls;
+
+    /**
+     * 审核状态（0待审 1通过 2驳回）
+     */
+    private Integer Status;
+
+    private String rejectReason;
+
+    private Long auditBy;
+
+    private LocalDateTime auditTime;
+
+    private LocalDateTime applyTime;
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/entity/Goods.java =====
+package com.practice.agrimall.common.entity;
+
+import com.baomidou.mybatisplus.annotation.*;
+import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/23
+ * @Version: v1.0.0
+ * @Description: 商品表
+ **/
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+@TableName(value = "sys_goods", autoResultMap = true)
+public class Goods {
+
+    @TableId(value = "id", type = IdType.AUTO)
+    private Long id;
+
+    private Long shopId;
+
+    private Long categoryId;
+
+    private String goodsName;
+
+    /**
+     * 副标题
+     */
+    private String subtitle;
+
+    /**
+     * 主图
+     */
+    private String cover;
+
+    /**
+     * 商品多图数组
+     * 数据库类型是 JSON，在 Java 中直接映射为 List<String>
+     */
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private List<String> images;
+
+    /**
+     * 产地
+     */
+    private String origin;
+
+    /**
+     * 种植模式：露天/大棚/有机
+     */
+    private String plantMode;
+
+    /**
+     * 采摘时间
+     */
+    private LocalDate harvestTime;
+
+    /**
+     * 保质期（天）
+     */
+    @TableField(value = "shelf_life_day")
+    private Integer shelfLifeDay;
+
+    /**
+     * 计量单位: 斤/箱/件
+     */
+    private String unit;
+
+    /**
+     * 售价
+     * ⭐️ 关键点 3：凡是涉及到金额的，绝对不能用 Double，必须用 BigDecimal
+     */
+    private BigDecimal price;
+
+    /**
+     * 划线价（原价）
+     */
+    private BigDecimal originPrice;
+
+    /**
+     * 库存
+     */
+    private Integer stock;
+
+    /**
+     * 累计销量
+     */
+    private Integer sales;
+
+    /**
+     * 乐观锁版本号
+     * ⭐️ 关键点 4：配合配置类中的 OptimisticLockerInnerInterceptor 插件使用
+     */
+    @Version
+    private Integer version;
+
+    /**
+     * 富文本详情
+     */
+    private String detail;
+
+    /**
+     * 状态（0下架 1上架）
+     */
+    private Integer status;
+
+    /**
+     * 审核状态（0待审 1通过 2驳回）
+     */
+    private Integer auditStatus;
+
+    /**
+     * 创建时间
+     */
+    private LocalDateTime createTime;
+
+    /**
+     * 更新时间
+     */
+    private LocalDateTime updateTime;
+
+    /**
+     * 是否删除（0:未删除 1:已删除）
+     * ⭐️ 关键点 6：逻辑删除注解，查询时会自动加上 is_deleted = 0，删除时变成 UPDATE
+     */
+    @TableLogic
+    private Integer deleted;
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/entity/Shop.java =====
+package com.practice.agrimall.common.entity;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableLogic;
+import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/1
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+@TableName("sys_shop")
+public class Shop {
+
+    @TableId(value = "id", type = IdType.AUTO)
+    private Long id;
+
+    private Long userId;
+
+    private String shopName;
+
+    private String logo;
+
+    /**
+     * 店铺简介
+     */
+    private String intro;
+
+    private String region;
+
+    private String address;
+
+    private Long mainCategory;
+
+    private BigDecimal score;
+
+    /**
+     * 状态（0:停业 1:营业）
+     */
+    private Integer status;
+
+    private LocalDateTime createTime;
+
+    private LocalDateTime updateTime;
+
+    @TableLogic
+    private Integer deleted;
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/entity/User.java =====
+package com.practice.agrimall.common.entity;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/24
+ * @Version: v1.0.0
+ * @Description: 用户表
+ **/
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+@Builder
+@TableName("sys_user")
+public class User {
+
+    @TableId(value = "id", type = IdType.AUTO)
+    private Long id;
+
+    private String username;
+
+    private String nickname;
+
+    private String password;
+
+    private String mobile;
+
+    private String avatar;
+
+    private Integer userType;
+
+    private Integer status;
+
+    private LocalDateTime lastLoginAt;
+
+    private LocalDateTime createTime;
+
+    private LocalDateTime updateTime;
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/enums/ResultCodeEnum.java =====
+package com.practice.agrimall.common.enums;
+
+import com.practice.agrimall.common.exception.BaseExceptionInterface;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/23
+ * @Version: v1.0.0
+ * @Description: 响应异常码
+ **/
+@Getter
+@AllArgsConstructor
+public enum ResultCodeEnum implements BaseExceptionInterface {
+
+    // ----------- 通用异常状态码 -----------
+    SYSTEM_ERROR("10000", "出错啦，后台小哥正在努力修复中..."),
+    PARAM_NOT_VALID("10001", "参数错误"),
+    FORBIDDEN("10002", "无权限访问"),
+
+    // ----------- 业务异常状态码 -----------
+
+
+    // 用户模块异常状态码
+    USER_MOBILE_EXISTS("20001", "该手机号已注册"),
+    USER_VERIFY_CODE_ERROR("20002", "验证码错误"),
+    USERNAME_EXISTS("20003", "该用户名已被占用"),
+    USER_TYPE_INVALID("20004", "用户类型不合法"),
+    USER_PASSWORD_ERROR("20005", "密码错误"),
+    USER_CONFIRM_PASSWORD_ERROR("20006", "两次输入的密码不一致"),
+    USER_MOBILE_NOT_REGISTERED("20007", "该手机号未注册"),
+    USER_STATUS_DISABLED("20008", "账号已被禁用，请联系管理员"),
+    VERIFY_CODE_TYPE_ERROR("20009", "验证码类型错误"),
+    VERIFY_CODE_SEND_TOO_FREQUENT("20010", "验证码发送过于频繁，请稍后再试"),
+    VERIFY_CODE_DAILY_LIMIT_EXCEEDED("20011", "验证码每日发送次数已达上限，请明天再试"),
+    LOGIN_FAIL_TOO_MANY("20012", "密码错误次数过多，请 30 分钟后再试"),
+    UNAUTHORIZED("20013", "未登录，请先登录"),
+    USER_LOGIN_CREDENTIAL_ERROR("20014", "手机号或密码错误"),
+    USER_NOT_EXIST("20015", "用户不存在"),
+
+    // 商品模块异常状态码
+    GOODS_NOT_EXIST("30001", "商品不存在"),
+    ;
+
+    // 异常码
+    private final String errorCode;
+    // 错误信息
+    private final String errorMessage;
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/enums/UserTypesEnum.java =====
+package com.practice.agrimall.common.enums;
+
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+import java.util.Arrays;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/24
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Getter
+@AllArgsConstructor
+public enum UserTypesEnum {
+
+    CONSUMER(0, "消费者"),
+    FARMER(1, "农户"),
+    ADMIN(2, "管理员");
+
+    // 类型值
+    private final Integer code;
+    // 类型描述
+    private final String description;
+
+    public static UserTypesEnum getByCode(Integer code) {
+        if (code == null) {
+            return null;
+        }
+        return Arrays.stream(values())
+                .filter(e -> e.code.equals(code))
+                .findFirst()
+                .orElse(null);
+    }
+
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/exception/BaseExceptionInterface.java =====
+package com.practice.agrimall.common.exception;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/23
+ * @Version: v1.0.0
+ * @Description: 通用异常接口
+ **/
+public interface BaseExceptionInterface {
+    String getErrorCode();
+
+    String getErrorMessage();
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/exception/BizException.java =====
+package com.practice.agrimall.common.exception;
+
+import lombok.Getter;
+import lombok.Setter;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/23
+ * @Version: v1.0.0
+ * @Description: 业务异常
+ *
+ **/
+@Getter
+@Setter
+// RuntimeException 是非检查异常，这样在业务代码中抛出异常时不需要到处写 throws BizException
+public class BizException extends RuntimeException {
+    // 异常码
+    private String errorCode;
+    // 错误信息
+    private String errorMessage;
+
+    // 传入实现了 BaseExceptionInterface接口的对象（比如 ResultCodeEnum 枚举），自动从中提取错误码和错误信息。
+    public BizException(BaseExceptionInterface baseExceptionInterface) {
+        this.errorCode = baseExceptionInterface.getErrorCode();
+        this.errorMessage = baseExceptionInterface.getErrorMessage();
+    }
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/exception/GlobalExceptionHandler.java =====
+package com.practice.agrimall.common.exception;
+
+import cn.dev33.satoken.exception.NotLoginException;
+import com.practice.agrimall.common.enums.ResultCodeEnum;
+import com.practice.agrimall.common.utils.Result;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ControllerAdvice;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import java.util.Optional;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/23
+ * @Version: v1.0.0
+ * @Description: 全局异常处理
+ **/
+@ControllerAdvice // 能够拦截所有 Controller 中抛出的异常
+@Slf4j
+public class GlobalExceptionHandler {
+
+    /**
+     * 捕获自定义业务异常
+     *
+     * @return
+     */
+    @ExceptionHandler({BizException.class}) // 指定只处理 BizException 异常
+    @ResponseBody // 返回值会直接序列化成 JSON 写回响应体
+    public Result<Object> handleBizException(HttpServletRequest request, BizException e) {
+        // 浏览器发送的所有东西（URL 路径、请求方法 GET/POST、请求头 Header、Cookie、传过来的表单参数等）
+        // 全都被封装在这个 HttpServletRequest 对象里
+        log.warn("{} request fail, errorCode: {}, errorMessage: {}", request.getRequestURI(), e.getErrorCode(), e.getErrorMessage());
+        return Result.fail(e);
+    }
+
+    /**
+     * 捕获参数校验异常
+     *
+     * @return
+     */
+    @ExceptionHandler({MethodArgumentNotValidException.class}) // 指定只处理 MethodArgumentNotValidException 异常
+    @ResponseBody
+    public Result<Object> handleMethodArgumentNotValidException(HttpServletRequest request, MethodArgumentNotValidException e) {
+        // 参数错误异常码
+        String errorCode = ResultCodeEnum.PARAM_NOT_VALID.getErrorCode();
+
+        // 获取 BindingResult，里面是所有不通过的字段错误
+        BindingResult bindingResult = e.getBindingResult();
+
+        StringBuilder sb = new StringBuilder();
+
+        // Optional<T> 是容器对象，里面要么装着一个非 null 的值，要么什么都不装，避免空指针异常
+        // 获取校验不通过的字段，并组合错误信息，格式为： email 邮箱格式不正确, 当前值: '123124qq.com';
+        Optional.ofNullable(bindingResult.getFieldErrors()).ifPresent(errors -> {
+            errors.forEach(error ->    // getFieldErrors() 返回的是所有校验不通过的字段错误列表
+                    sb.append(error.getField()) // 字段名
+                            .append(" ")
+                            .append(error.getDefaultMessage()) // 注解上写的提示
+                            .append(", 当前值: '")
+                            .append(error.getRejectedValue()) // 用户实际传进来的错误值
+                            .append("'; ")
+
+            );
+        });
+
+        // 错误信息
+        String errorMessage = sb.toString();
+
+        // request.getRequestURI() 获取当前请求的路径
+        log.warn("{} request error, errorCode: {}, errorMessage: {}", request.getRequestURI(), errorCode, errorMessage);
+
+        return Result.fail(errorCode, errorMessage);
+    }
+
+    /**
+     * 其他类型异常
+     * @param request
+     * @param e
+     * @return
+     */
+    @ExceptionHandler({ Exception.class }) // 兜底捕获所有其他异常，比如空指针、数据库连接失败
+    @ResponseBody
+    public Result<Object> handleOtherException(HttpServletRequest request, Exception e) {
+        log.error("{} request error, ", request.getRequestURI(), e);
+        return Result.fail(ResultCodeEnum.SYSTEM_ERROR);
+    }
+
+    @ExceptionHandler(NotLoginException.class)
+    @ResponseBody
+    public Result<Object> handleNotLogin(NotLoginException e) {
+        return Result.fail(ResultCodeEnum.UNAUTHORIZED);
+    }
+
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/mapper/FarmerApplyMapper.java =====
+package com.practice.agrimall.common.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.practice.agrimall.common.entity.FarmerApplication;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/4
+ * @Version: v1.0.0
+ * @Description:
+ **/
+public interface FarmerApplyMapper extends BaseMapper<FarmerApplication> {
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/mapper/GoodsMapper.java =====
+package com.practice.agrimall.common.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.practice.agrimall.common.entity.Goods;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/1
+ * @Version: v1.0.0
+ * @Description:
+ **/
+public interface GoodsMapper extends BaseMapper<Goods> {
+
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/mapper/ShopMapper.java =====
+package com.practice.agrimall.common.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.practice.agrimall.common.entity.Shop;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/1
+ * @Version: v1.0.0
+ * @Description:
+ **/
+public interface ShopMapper extends BaseMapper<Shop> {
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/mapper/UserMapper.java =====
+package com.practice.agrimall.common.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.practice.agrimall.common.entity.User;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/24
+ * @Version: v1.0.0
+ * @Description:
+ **/
+public interface UserMapper extends BaseMapper<User> {
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/model/PageReqDTO.java =====
+package com.practice.agrimall.common.model;
+
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import lombok.Data;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/1
+ * @Version: v1.0.0
+ * @Description: 分页基类
+ **/
+@Data
+public class PageReqDTO {
+
+    @NotNull(message = "页码不能为空")
+    @Min(value = 1, message = "页码最小为 1")
+    private Integer pageNum = 1;
+
+    @NotNull(message = "每页条数不能为空")
+    @Min(value = 1, message = "每页条数最小为 1")
+    @Max(value = 50, message = "每页最多 50 条")
+    private Integer pageSize = 10;
+
+    public int safePageNum()  { return pageNum  == null || pageNum  < 1 ? 1  : pageNum; }
+    public int safePageSize() { return pageSize == null || pageSize < 1 ? 10 : Math.min(pageSize, 50); }
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/model/PageRspVO.java =====
+package com.practice.agrimall.common.model;
+
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import lombok.Data;
+
+import java.util.List;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/1
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Data
+public class PageRspVO<T> {
+
+    private List<T> list;
+    private long total;
+    private long pageNum;
+    private long pageSize;
+    private long pages;
+
+    public static <T> PageRspVO<T> of(IPage<T> page) {
+        PageRspVO<T> vo = new PageRspVO<>();
+        vo.setList(page.getRecords());
+        vo.setTotal(page.getTotal());
+        vo.setPageNum(page.getCurrent());
+        vo.setPageSize(page.getSize());
+        vo.setPages(page.getPages());
+        return vo;
+    }
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/utils/JsonUtils.java =====
+package com.practice.agrimall.common.utils;
+
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import lombok.SneakyThrows;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/23
+ * @Version: v1.0.0
+ * @Description: JSON 工具类
+ **/
+public class JsonUtils {
+
+    private static ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+    private static final Set<String> SENSITIVE_KEYS = new HashSet<>(Arrays.asList(
+            "password", "verifycode", "token", "mobile", "phone", "idcard", "secret", "credential"
+    ));
+
+    static {
+        // JSON 转 Java 对象时，如果 JSON 里有 Java 类没有的字段，不报错
+        OBJECT_MAPPER.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+        OBJECT_MAPPER.configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false);
+        OBJECT_MAPPER.registerModule(new JavaTimeModule());
+    }
+
+    @SneakyThrows
+    // 将对象转换为 JSON 字符串
+    public static String toJsonString(Object obj) {
+        return OBJECT_MAPPER.writeValueAsString(obj);
+    }
+
+    public static String toMaskedJsonString(Object obj) {
+        if (obj == null) {
+            return "null";
+        }
+        try {
+            JsonNode node = OBJECT_MAPPER.valueToTree(obj); // 将对象转换为 JSON 树
+            maskNode(node);                                 // 对敏感字段进行脱敏
+            return OBJECT_MAPPER.writeValueAsString(node);  // 将树转换为 JSON 字符串
+        } catch (Exception e) {
+            return "[日志序列化失败]";
+        }
+    }
+
+    private static void maskNode(JsonNode node) {
+        if (node == null) {
+            return;
+        }
+        if (node.isObject()) {
+            ObjectNode obj = (ObjectNode) node;
+            List<String> fieldNames = new ArrayList<>();
+            obj.fieldNames().forEachRemaining(fieldNames::add);
+            for (String name : fieldNames) {
+                JsonNode value = obj.get(name);
+                if (isSensitive(name) && value != null && value.isValueNode()) {
+                    obj.put(name, maskValue(name, value.asText()));
+                } else {
+                    maskNode(value);
+                }
+            }
+        } else if (node.isArray()) {
+            for (JsonNode child : node) {
+                maskNode(child);
+            }
+        }
+    }
+
+    private static boolean isSensitive(String name) {
+        if (name == null) {
+            return false;
+        }
+        String lower = name.toLowerCase(Locale.ROOT);
+        return SENSITIVE_KEYS.stream().anyMatch(lower::contains);
+    }
+
+    private static String maskValue(String name, String value) {
+        if (value == null) {
+            return null;
+        }
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (lower.contains("mobile") || lower.contains("phone")) {
+            return value.length() < 7 ? value
+                    : value.substring(0, 3) + "****" + value.substring(value.length() - 4);
+        }
+        if (lower.contains("token")) {
+            return value.length() > 8 ? value.substring(0, 8) + "******" : "******";
+        }
+        return "****";
+    }
+
+    /**
+     * 初始化 ObjectMapper，供 JacksonConfig 调用，统一序列化行为
+     *
+     * @param objectMapper
+     */
+    public static void init(ObjectMapper objectMapper) {
+        OBJECT_MAPPER = objectMapper;
+    }
+}
+===== agrimall-common/src/main/java/com/practice/agrimall/common/utils/Result.java =====
+package com.practice.agrimall.common.utils;
+
+import com.practice.agrimall.common.exception.BaseExceptionInterface;
+import com.practice.agrimall.common.exception.BizException;
+import lombok.Data;
+
+import java.io.Serializable;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/23
+ * @Version: v1.0.0
+ * @Description: 响应参数工具类
+ **/
+@Data
+public class Result<T> implements Serializable {
+
+    // 是否成功，默认为 true
+    private boolean success = true;
+    // 响应消息
+    private String message;
+    // 异常码
+    private String errorCode;
+    // 响应数据
+    private T data;
+
+    // =================================== 成功响应 ===================================
+    public static <T> Result<T> success() {
+        Result<T> result = new Result<>();
+        return result;
+    }
+
+    public static <T> Result<T> success(T data) {
+        Result<T> result = new Result<>();
+        result.setData(data);
+        return result;
+    }
+
+    // =================================== 失败响应 ===================================
+    public static <T> Result<T> fail() {
+        Result<T> result = new Result<>();
+        result.setSuccess(false);
+        return result;
+    }
+
+    public static <T> Result<T> fail(String errorMessage) {
+        Result<T> result = new Result<>();
+        result.setSuccess(false);
+        result.setMessage(errorMessage);
+        return result;
+    }
+
+    public static <T> Result<T> fail(String errorCode, String errorMessage) {
+        Result<T> result = new Result<>();
+        result.setSuccess(false);
+        result.setErrorCode(errorCode);
+        result.setMessage(errorMessage);
+        return result;
+    }
+
+    public static <T> Result<T> fail(BizException bizException) {
+        Result<T> result = new Result<>();
+        result.setSuccess(false);
+        result.setErrorCode(bizException.getErrorCode());
+        result.setMessage(bizException.getErrorMessage());
+        return result;
+    }
+
+    public static <T> Result<T> fail(BaseExceptionInterface baseExceptionInterface) {
+        Result<T> result = new Result<>();
+        result.setSuccess(false);
+        result.setErrorCode(baseExceptionInterface.getErrorCode());
+        result.setMessage(baseExceptionInterface.getErrorMessage());
+        return result;
+    }
+}
+
+===== agrimall-goods/pom.xml =====
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.practice.agrimall</groupId>
+        <artifactId>AgriMall</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>agrimall-goods</artifactId>
+    <packaging>jar</packaging>
+
+    <name>agrimall-goods</name>
+    <description>商品与店铺管理模块，农产品分类、商品发布与上下架、库存与价格维护、多图上传、产地与保质期信息录入</description>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <version>3.8.1</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- 引入公共模块 -->
+        <dependency>
+            <groupId>com.practice.agrimall</groupId>
+            <artifactId>agrimall-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+    </dependencies>
+</project>
+
+===== agrimall-goods/src/main/java/com/practice/agrimall/controller/GoodsController.java =====
+package com.practice.agrimall.controller;
+
+import cn.dev33.satoken.annotation.SaCheckLogin;
+import com.practice.agrimall.common.aspect.ApiOperationLog;
+import com.practice.agrimall.common.model.PageRspVO;
+import com.practice.agrimall.common.utils.Result;
+import com.practice.agrimall.model.dto.FindGoodsListReqDTO;
+import com.practice.agrimall.model.vo.FindGoodsDetailRspVO;
+import com.practice.agrimall.model.vo.FindGoodsListRspVO;
+import com.practice.agrimall.service.GoodsService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/1
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@RestController
+@RequiredArgsConstructor
+@Slf4j
+public class GoodsController {
+
+    private final GoodsService goodsService;
+
+    /**
+     * 商城公开列表：所有人可见（含未登录），仅上架 + 审核通过
+     */
+    @GetMapping("/goods/list")
+    @ApiOperationLog(description = "查询公开商品列表")
+    public Result<PageRspVO<FindGoodsListRspVO>> list(@Valid FindGoodsListReqDTO reqDTO) {
+        return Result.success(goodsService.findGoodsList(reqDTO));
+    }
+
+    /**
+     * 商品详情：所有人可见，公开商品 + 自己店铺商品（任意状态）
+     */
+    @GetMapping("/goods/{goodsId}")
+    @ApiOperationLog(description = "查询商品详情")
+    public Result<FindGoodsDetailRspVO> detail(@PathVariable Long goodsId) {
+        return Result.success(goodsService.findGoodsDetail(goodsId));
+    }
+
+    /**
+     * 我的商品管理：仅农户，只看自己店铺的商品（含下架/待审），其他身份 403
+     */
+    @GetMapping("/seller/goods/list")
+    @SaCheckLogin
+    @ApiOperationLog(description = "查询我的商品列表")
+    public Result<PageRspVO<FindGoodsListRspVO>> sellerList(@Valid FindGoodsListReqDTO reqDTO) {
+        return Result.success(goodsService.findSellerGoodsList(reqDTO));
+    }
+
+    /**
+     * 平台商品管理：仅管理员，全部商品，其他身份 403
+     */
+    @GetMapping("/admin/goods/list")
+    @SaCheckLogin
+    @ApiOperationLog(description = "查询平台商品列表")
+    public Result<PageRspVO<FindGoodsListRspVO>> adminList(@Valid FindGoodsListReqDTO reqDTO) {
+        return Result.success(goodsService.findAdminGoodsList(reqDTO));
+    }
+}
+
+===== agrimall-goods/src/main/java/com/practice/agrimall/enums/AuditStatusEnum.java =====
+package com.practice.agrimall.enums;
+
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/2
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Getter
+@AllArgsConstructor
+public enum AuditStatusEnum {
+
+    PENDING (0, "待审核"),
+    APPROVED (1, "审核通过"),
+    REJECTED (2, "审核拒绝"),
+    ;
+
+    // 状态值
+    private final Integer code;
+    // 状态描述
+    private final String description;
+}
+
+===== agrimall-goods/src/main/java/com/practice/agrimall/enums/GoodsSortEnum.java =====
+package com.practice.agrimall.enums;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.practice.agrimall.common.entity.Goods;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+import java.util.function.Consumer;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/1
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Getter
+@AllArgsConstructor
+public enum GoodsSortEnum {
+
+    DEFAULT(0, "默认排序",
+            w -> w.orderByDesc(Goods::getId)),
+
+    PRICE_ASC(1, "价格升序",
+            w -> w.orderByAsc(Goods::getPrice).orderByDesc(Goods::getId)),
+
+    PRICE_DESC(2, "价格降序",
+            w -> w.orderByDesc(Goods::getPrice).orderByDesc(Goods::getId)),
+
+    SALES_DESC(3, "销量降序",
+            w -> w.orderByDesc(Goods::getSales).orderByDesc(Goods::getCreateTime).orderByDesc(Goods::getId)),
+
+    NEWEST(4, "最新上架",
+            w -> w.orderByDesc(Goods::getCreateTime).orderByDesc(Goods::getId));
+
+    private final int code;
+    private final String description;
+
+    /**
+     * 排序动作：把排序规则作用到 Wrapper 上
+     */
+    private final Consumer<LambdaQueryWrapper<Goods>> orderAction;
+
+    // accept 是 Consumer 接口里唯一的一个抽象方法。
+    // 作用是 “接收” 传进去的参数，并用这个参数去执行事先写好的 Lambda 逻辑。
+    public void apply(LambdaQueryWrapper<Goods> wrapper) {
+        orderAction.accept(wrapper);
+    }
+
+    public static GoodsSortEnum getByCode(Integer code) {
+        if (code == null) {
+            return DEFAULT;
+        }
+        for (GoodsSortEnum e : values()) {
+            if (e.code == code) {
+                return e;
+            }
+        }
+        return DEFAULT;   // 非法值退回默认，不报错、不放行任意 SQL
+    }
+}
+
+===== agrimall-goods/src/main/java/com/practice/agrimall/enums/GoodsStatusEnum.java =====
+package com.practice.agrimall.enums;
+
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/2
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Getter
+@AllArgsConstructor
+public enum GoodsStatusEnum {
+
+    ON_SALE(1, "上架"),
+    OFF_SALE(0, "下架"),
+    ;
+
+    // 状态值
+    private final Integer code;
+    // 状态描述
+    private final String description;
+}
+
+===== agrimall-goods/src/main/java/com/practice/agrimall/enums/ShopStatusEnum.java =====
+package com.practice.agrimall.enums;
+
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/1
+ * @Version: v1.0.0
+ * @Description: 店铺状态枚举
+ **/
+@Getter
+@AllArgsConstructor
+public enum ShopStatusEnum {
+    /**
+     * 停业
+     */
+    CLOSED(0, "停业"),
+    /**
+     * 营业
+     */
+    OPEN(1, "营业");
+
+    // 状态值
+    private final Integer code;
+    // 状态描述
+    private final String description;
+}
+
+===== agrimall-goods/src/main/java/com/practice/agrimall/model/dto/FindGoodsListReqDTO.java =====
+package com.practice.agrimall.model.dto;
+
+import com.practice.agrimall.common.model.PageReqDTO;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
+import lombok.*;
+
+import java.math.BigDecimal;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/1
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@EqualsAndHashCode(callSuper = true)
+@Data
+public class FindGoodsListReqDTO extends PageReqDTO {
+
+    /**
+     * 分类 ID，可选
+     */
+    private Long categoryId;
+
+    /**
+     * 店铺 ID
+     */
+    private Long shopId;
+
+    /**
+     * 搜索关键词，匹配商品名/副标题
+     */
+    @Size(max = 50, message = "搜索关键词不能超过 50 个字符")
+    private String keyword;
+
+    /**
+     * 产地，可选
+     */
+    @Size(max = 50, message = "产地长度不能超过 50 个字符")
+    private String origin;
+
+    /**
+     * 最低价
+     */
+    @DecimalMin(value = "0", message = "最低价不能小于 0")
+    private BigDecimal minPrice;
+
+    /**
+     * 最高价
+     */
+    @DecimalMin(value = "0", message = "最高价不能小于 0")
+    private BigDecimal maxPrice;
+
+    /**
+     * 排序：0默认 1价格升序 2价格降序 3销量降序 4最新上架
+     */
+    @Min(value = 0, message = "排序参数不合法")
+    @Max(value = 4, message = "排序参数不合法")
+    private int sort = 0;
+}
+
+===== agrimall-goods/src/main/java/com/practice/agrimall/model/vo/FindGoodsDetailRspVO.java =====
+package com.practice.agrimall.model.vo;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/1
+ * @Version: v1.0.0
+ * @Description: 商品详情出参
+ **/
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+@Builder
+public class FindGoodsDetailRspVO {
+
+    private Long id;
+
+    private String goodsName;
+
+    private String subtitle;
+
+    private String cover;
+
+    /** 多图（JSON 字段，JacksonTypeHandler 映射为 List） */
+    private List<String> images;
+
+    private BigDecimal price;
+
+    private BigDecimal originPrice;
+
+    private String origin;
+
+    /** 种植模式 */
+    private String plantMode;
+
+    /** 采摘时间 */
+    private LocalDate harvestTime;
+
+    /** 保质期（天） */
+    private Integer shelfLifeDay;
+
+    private String unit;
+
+    private Integer stock;
+
+    private Integer sales;
+
+    /** 富文本详情，只有详情接口才查 */
+    private String detail;
+
+    private Long categoryId;
+
+    private Long shopId;
+
+    private String shopName;
+}
+
+===== agrimall-goods/src/main/java/com/practice/agrimall/model/vo/FindGoodsListRspVO.java =====
+package com.practice.agrimall.model.vo;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/1
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+@Builder
+public class FindGoodsListRspVO {
+
+    private Long id;
+
+    private String goodsName;
+
+    private String subtitle;
+
+    private String cover;
+
+    private BigDecimal price;
+
+    /**
+     * 划线价
+     */
+    private BigDecimal originPrice;
+
+    /**
+     * 产地
+     */
+    private String origin;
+
+    /**
+     * 计量单位：斤/箱/件
+     */
+    private String unit;
+
+    private Integer sales;
+
+    private Integer stock;
+
+    private Long categoryId;
+
+    private Long shopId;
+
+    private String shopName;
+
+    /** 商品状态：0下架 1上架 */
+    private Integer status;
+
+    /** 审核状态：0待审 1通过 2驳回 */
+    private Integer auditStatus;
+
+    /** 上架时间，前端展示"3 天前上架"，也用于验证排序 */
+    private LocalDateTime createTime;
+}
+
+===== agrimall-goods/src/main/java/com/practice/agrimall/service/GoodsService.java =====
+package com.practice.agrimall.service;
+
+import com.practice.agrimall.common.model.PageRspVO;
+import com.practice.agrimall.model.dto.FindGoodsListReqDTO;
+import com.practice.agrimall.model.vo.FindGoodsDetailRspVO;
+import com.practice.agrimall.model.vo.FindGoodsListRspVO;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/1
+ * @Version: v1.0.0
+ * @Description: 商品模块业务
+ **/
+public interface GoodsService {
+
+    /**
+     * 商城公开商品列表：仅上架 + 审核通过，所有人可见
+     */
+    PageRspVO<FindGoodsListRspVO> findGoodsList(FindGoodsListReqDTO reqDTO);
+
+    /**
+     * 我的商品列表：仅农户，只看自己店铺的商品（含下架/待审）
+     */
+    PageRspVO<FindGoodsListRspVO> findSellerGoodsList(FindGoodsListReqDTO reqDTO);
+
+    /**
+     * 平台商品列表：仅管理员，全部商品
+     */
+    PageRspVO<FindGoodsListRspVO> findAdminGoodsList(FindGoodsListReqDTO reqDTO);
+
+    /**
+     * 商品详情：公开商品 + 自己店铺的商品（任意状态）
+     *
+     * @param goodsId 商品ID
+     */
+    FindGoodsDetailRspVO findGoodsDetail(Long goodsId);
+}
+
+===== agrimall-goods/src/main/java/com/practice/agrimall/service/impl/GoodsServiceImpl.java =====
+package com.practice.agrimall.service.impl;
+
+import cn.dev33.satoken.stp.StpUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.practice.agrimall.common.entity.Goods;
+import com.practice.agrimall.common.entity.Shop;
+import com.practice.agrimall.common.entity.User;
+import com.practice.agrimall.common.enums.ResultCodeEnum;
+import com.practice.agrimall.common.enums.UserTypesEnum;
+import com.practice.agrimall.common.exception.BizException;
+import com.practice.agrimall.common.mapper.GoodsMapper;
+import com.practice.agrimall.common.mapper.ShopMapper;
+import com.practice.agrimall.common.mapper.UserMapper;
+import com.practice.agrimall.common.model.PageRspVO;
+import com.practice.agrimall.enums.AuditStatusEnum;
+import com.practice.agrimall.enums.GoodsSortEnum;
+import com.practice.agrimall.enums.GoodsStatusEnum;
+import com.practice.agrimall.model.dto.FindGoodsListReqDTO;
+import com.practice.agrimall.model.vo.FindGoodsDetailRspVO;
+import com.practice.agrimall.model.vo.FindGoodsListRspVO;
+import com.practice.agrimall.service.GoodsService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/1
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class GoodsServiceImpl implements GoodsService {
+
+    /** 列表数据范围：PUBLIC=商城公开，MINE=我的商品，ALL=平台全部 */
+    private enum ListScope { PUBLIC, MINE, ALL }
+
+    private final GoodsMapper goodsMapper;
+    private final ShopMapper shopMapper;
+    private final UserMapper userMapper;
+
+    @Override
+    public PageRspVO<FindGoodsListRspVO> findGoodsList(FindGoodsListReqDTO reqDTO) {
+        return queryGoodsList(reqDTO, ListScope.PUBLIC);
+    }
+
+    @Override
+    public PageRspVO<FindGoodsListRspVO> findSellerGoodsList(FindGoodsListReqDTO reqDTO) {
+        Long loginUserId = StpUtil.getLoginIdAsLong();
+        checkManagePermission(loginUserId, UserTypesEnum.FARMER);
+        return queryGoodsList(reqDTO, ListScope.MINE);
+    }
+
+    @Override
+    public PageRspVO<FindGoodsListRspVO> findAdminGoodsList(FindGoodsListReqDTO reqDTO) {
+        Long loginUserId = StpUtil.getLoginIdAsLong();
+        checkManagePermission(loginUserId, UserTypesEnum.ADMIN);
+        return queryGoodsList(reqDTO, ListScope.ALL);
+    }
+
+    /**
+     * 后台接口身份校验：仅允许指定身份访问，否则 403
+     */
+    private void checkManagePermission(Long loginUserId, UserTypesEnum expected) {
+        User user = userMapper.selectById(loginUserId);
+        UserTypesEnum userType = user == null ? null : UserTypesEnum.getByCode(user.getUserType());
+        if (userType != expected) {
+            throw new BizException(ResultCodeEnum.FORBIDDEN);
+        }
+    }
+
+    /**
+     * 商品列表查询，三条列表路径共用，但数据范围由 scope 显式指定
+     */
+    private PageRspVO<FindGoodsListRspVO> queryGoodsList(FindGoodsListReqDTO reqDTO, ListScope scope) {
+        validatePriceRange(reqDTO);
+
+        String keyword = StringUtils.hasText(reqDTO.getKeyword()) ? reqDTO.getKeyword().trim() : null;
+        String origin = StringUtils.hasText(reqDTO.getOrigin()) ? reqDTO.getOrigin().trim() : null;
+
+        GoodsSortEnum sortEnum = GoodsSortEnum.getByCode(reqDTO.getSort());
+
+        LambdaQueryWrapper<Goods> wq = Wrappers.<Goods>lambdaQuery()
+                // 列表只查需要的列，detail 等大字段不加载
+                // 新增列表字段时，必须同步在这里补上，否则 VO 会立刻拿到 null
+                .select(
+                        Goods::getId,
+                        Goods::getGoodsName,
+                        Goods::getSubtitle,
+                        Goods::getCover,
+                        Goods::getPrice,
+                        Goods::getOriginPrice,
+                        Goods::getOrigin,
+                        Goods::getUnit,
+                        Goods::getSales,
+                        Goods::getStock,
+                        Goods::getCategoryId,
+                        Goods::getShopId,
+                        Goods::getStatus,
+                        Goods::getAuditStatus,
+                        Goods::getCreateTime
+                )
+                // 可选筛选
+                .eq(reqDTO.getCategoryId() != null, Goods::getCategoryId, reqDTO.getCategoryId())
+                .eq(reqDTO.getShopId() != null, Goods::getShopId, reqDTO.getShopId())
+
+                // keyword：商品名 OR 副标题
+                // 转义 + ESCAPE '!' 必须成对出现，否则 % 和 _ 会被当成通配符打穿查询
+                .and(StringUtils.hasText(keyword), w -> w
+                        .apply("goods_name LIKE CONCAT('%', {0}, '%') ESCAPE '!'", escapeLike(keyword))
+                        .or()
+                        .apply("subtitle LIKE CONCAT('%', {0}, '%') ESCAPE '!'", escapeLike(keyword)))
+
+                .apply(StringUtils.hasText(origin),
+                        "origin LIKE CONCAT('%', {0}, '%') ESCAPE '!'", escapeLike(origin))
+                .ge(reqDTO.getMinPrice() != null, Goods::getPrice, reqDTO.getMinPrice())
+                .le(reqDTO.getMaxPrice() != null, Goods::getPrice, reqDTO.getMaxPrice());
+
+        switch (scope) {
+            case PUBLIC -> wq.eq(Goods::getStatus, GoodsStatusEnum.ON_SALE.getCode())
+                            .eq(Goods::getAuditStatus, AuditStatusEnum.APPROVED.getCode());
+
+            case ALL -> { /* 管理员不加条件，看全部 */ }
+
+            case MINE -> {
+                List<Long> shopIds = currentShopIds(StpUtil.getLoginIdAsLong());
+                if (shopIds.isEmpty()) {
+                    // 没有店铺必须返回空页，不能跳过条件——
+                    // 跳过条件 = 返回全站商品，这是最容易出的越权 bug
+                    return PageRspVO.of(new Page<FindGoodsListRspVO>(
+                            reqDTO.safePageNum(), reqDTO.safePageSize()));
+                }
+                wq.in(Goods::getShopId, shopIds);
+            }
+        }
+
+        sortEnum.apply(wq);
+
+        Page<Goods> page = goodsMapper.selectPage(
+                new Page<>(reqDTO.safePageNum(), reqDTO.safePageSize()), wq);
+
+        IPage<FindGoodsListRspVO> voPage = page.convert(this::toVO);
+        fillShopName(voPage.getRecords());
+
+        return PageRspVO.of(voPage);
+    }
+
+    /**
+     * LIKE 转义：用 ! 作转义字符，避免反斜杠在 Java 字符串和 SQL 里的双重转义。
+     * 顺序不能变：先转义转义字符本身，再转义 % 和 _。
+     * 必须配合 SQL 中的 ESCAPE '!' 使用，单独转义不起作用。
+     */
+    private static String escapeLike(String value) {
+        if (value == null) {
+            return null;
+        }
+        return value.replace("!", "!!")
+                    .replace("%", "!%")
+                    .replace("_", "!_");
+    }
+
+    private List<Long> currentShopIds(Long userId) {
+        return shopMapper.selectList(
+                Wrappers.<Shop>lambdaQuery()
+                        .select(Shop::getId)
+                        .eq(Shop::getUserId, userId))
+                .stream()
+                .map(Shop::getId)
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    /**
+     * 详情可见范围：只给详情接口使用，不要挂到任何列表接口。
+     * 管理员 -> 全部；农户 -> 公开 OR 自己店铺（任意状态）；其他/未登录 -> 仅公开。
+     * 列表需要单一范围，详情需要并集，两者语义不同，故与方法分离。
+     */
+    private void applyDetailScope(LambdaQueryWrapper<Goods> wq, Long loginUserId) {
+        User user = loginUserId == null ? null : userMapper.selectById(loginUserId);
+        UserTypesEnum userType = user == null ? null : UserTypesEnum.getByCode(user.getUserType());
+
+        if (userType == UserTypesEnum.ADMIN) {
+            return;
+        }
+
+        wq.and(scope -> {
+            // 公开商品
+            scope.eq(Goods::getStatus, GoodsStatusEnum.ON_SALE.getCode())
+                 .eq(Goods::getAuditStatus, AuditStatusEnum.APPROVED.getCode());
+
+            if (userType == UserTypesEnum.FARMER) {
+                List<Long> shopIds = currentShopIds(loginUserId);
+                if (!shopIds.isEmpty()) {
+                    // 嵌套 wrapper 内部的 or，保证括号分组正确
+                    scope.or().in(Goods::getShopId, shopIds);
+                }
+            }
+        });
+    }
+
+    private void validatePriceRange(FindGoodsListReqDTO reqDTO) {
+        if (reqDTO.getMinPrice() != null
+                && reqDTO.getMaxPrice() != null
+                && reqDTO.getMinPrice().compareTo(reqDTO.getMaxPrice()) > 0) {
+            throw new BizException(ResultCodeEnum.PARAM_NOT_VALID);
+        }
+    }
+
+    private FindGoodsListRspVO toVO(Goods goods) {
+        return FindGoodsListRspVO.builder()
+                .id(goods.getId())
+                .goodsName(goods.getGoodsName())
+                .subtitle(goods.getSubtitle())
+                .cover(goods.getCover())
+                .price(goods.getPrice())
+                .originPrice(goods.getOriginPrice())
+                .origin(goods.getOrigin())
+                .unit(goods.getUnit())
+                .sales(goods.getSales())
+                .stock(goods.getStock())
+                .categoryId(goods.getCategoryId())
+                .shopId(goods.getShopId())
+                .status(goods.getStatus())
+                .auditStatus(goods.getAuditStatus())
+                .createTime(goods.getCreateTime())
+                .build();
+    }
+
+    private void fillShopName(List<FindGoodsListRspVO> list) {
+        if (list == null || list.isEmpty()) {
+            return;
+        }
+
+        List<Long> shopIds = list.stream()
+                .map(FindGoodsListRspVO::getShopId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        if (shopIds.isEmpty()) {
+            return;
+        }
+
+        List<Shop> shops = shopMapper.selectList(
+                Wrappers.<Shop>lambdaQuery()
+                        .select(Shop::getId, Shop::getShopName)
+                        .in(Shop::getId, shopIds));
+
+        Map<Long, String> shopNameMap = new HashMap<>();
+        for (Shop shop : shops) {
+            if (shop.getId() != null) {
+                // HashMap 允许 null value，不会 NPE
+                shopNameMap.put(shop.getId(), shop.getShopName());
+            }
+        }
+
+        list.forEach(vo -> {
+            String shopName = shopNameMap.get(vo.getShopId());
+            vo.setShopName(StringUtils.hasText(shopName) ? shopName : "未知店铺");
+        });
+    }
+
+    @Override
+    public FindGoodsDetailRspVO findGoodsDetail(Long goodsId) {
+        Long loginUserId = StpUtil.isLogin() ? StpUtil.getLoginIdAsLong() : null;
+
+        LambdaQueryWrapper<Goods> wq = Wrappers.<Goods>lambdaQuery()
+                .eq(Goods::getId, goodsId);
+        applyDetailScope(wq, loginUserId);
+
+        Goods goods = goodsMapper.selectOne(wq);
+
+        if (Objects.isNull(goods)) {
+            log.error("==> 商品不存在, goodsId: {}", goodsId);
+            throw new BizException(ResultCodeEnum.GOODS_NOT_EXIST);
+        }
+
+        Shop shop = shopMapper.selectOne(
+                Wrappers.<Shop>lambdaQuery()
+                        .select(Shop::getId, Shop::getShopName)
+                        .eq(Shop::getId, goods.getShopId())
+        );
+
+        return FindGoodsDetailRspVO.builder()
+                .id(goods.getId())
+                .goodsName(goods.getGoodsName())
+                .subtitle(goods.getSubtitle())
+                .cover(goods.getCover())
+                .images(goods.getImages())
+                .price(goods.getPrice())
+                .originPrice(goods.getOriginPrice())
+                .origin(goods.getOrigin())
+                .plantMode(goods.getPlantMode())
+                .harvestTime(goods.getHarvestTime())
+                .shelfLifeDay(goods.getShelfLifeDay())
+                .unit(goods.getUnit())
+                .stock(goods.getStock())
+                .sales(goods.getSales())
+                .detail(goods.getDetail())
+                .categoryId(goods.getCategoryId())
+                .shopId(goods.getShopId())
+                .shopName(shop == null || !StringUtils.hasText(shop.getShopName())
+                        ? "未知店铺" : shop.getShopName())
+                .build();
+    }
+}
+
+===== agrimall-market/pom.xml =====
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.practice.agrimall</groupId>
+        <artifactId>AgriMall</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>agrimall-market</artifactId>
+    <packaging>jar</packaging>
+
+    <name>agrimall-market</name>
+    <url>http://maven.apache.org</url>
+    <description>评价与互动功能模块</description>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <version>3.8.1</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- 引入订单模块 -->
+        <dependency>
+            <groupId>com.practice.agrimall</groupId>
+            <artifactId>agrimall-order</artifactId>
+        </dependency>
+        <!-- 引入商品模块 -->
+        <dependency>
+            <groupId>com.practice.agrimall</groupId>
+            <artifactId>agrimall-goods</artifactId>
+        </dependency>
+        <!-- 引入公共模块 -->
+        <dependency>
+            <groupId>com.practice.agrimall</groupId>
+            <artifactId>agrimall-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+    </dependencies>
+</project>
+
+===== agrimall-order/pom.xml =====
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.practice.agrimall</groupId>
+        <artifactId>AgriMall</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>agrimall-order</artifactId>
+    <packaging>jar</packaging>
+
+    <name>agrimall-order</name>
+    <description>订单交易模块，购物车、下单、模拟支付、发货与物流信息填写等接口</description>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <version>3.8.1</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- 引入公共模块 -->
+        <dependency>
+            <groupId>com.practice.agrimall</groupId>
+            <artifactId>agrimall-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+    </dependencies>
+</project>
+
+===== agrimall-stats/pom.xml =====
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.practice.agrimall</groupId>
+        <artifactId>AgriMall</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>agrimall-stats</artifactId>
+    <packaging>jar</packaging>
+
+    <name>agrimall-stats</name>
+    <url>http://maven.apache.org</url>
+    <description>统计分析模块</description>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <version>3.8.1</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- 引入公共模块 -->
+        <dependency>
+            <groupId>com.practice.agrimall</groupId>
+            <artifactId>agrimall-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+    </dependencies>
+</project>
+
+===== agrimall-user/pom.xml =====
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.practice.agrimall</groupId>
+        <artifactId>AgriMall</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>agrimall-user</artifactId>
+    <packaging>jar</packaging>
+
+    <name>agrimall-user</name>
+    <description>用户与权限管理模块，放置用户登录、注册、发送验证码等接口</description>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <version>3.8.1</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- 引入公共模块 -->
+        <dependency>
+            <groupId>com.practice.agrimall</groupId>
+            <artifactId>agrimall-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+
+        <!-- Spring Security Crypto（仅使用 BCrypt 密码加密，不引入完整 Spring Security） -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+    </dependencies>
+</project>
+
+===== agrimall-user/src/main/java/com/practice/agrimall/user/controller/TestController.java =====
+package com.practice.agrimall.user.controller;
+
+import cn.dev33.satoken.stp.StpUtil;
+import com.practice.agrimall.common.aspect.ApiOperationLog;
+import com.practice.agrimall.common.enums.ResultCodeEnum;
+import com.practice.agrimall.common.exception.BizException;
+import com.practice.agrimall.common.utils.Result;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/24
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@RestController
+@Slf4j
+public class TestController {
+
+    /**
+     * 测试公共返参
+     */
+    @GetMapping("/test/response")
+    @ApiOperationLog(description = "测试公共返参")
+    public Result<String> testResponse(@RequestParam String name) {
+        return Result.success("Hello, " + name + "!");
+    }
+
+    /**
+     * 测试业务异常捕获
+     */
+    @GetMapping("/test/bizexception")
+    @ApiOperationLog(description = "测试业务异常捕获")
+    public Result<String> testBizException() {
+        // 模拟抛出业务异常
+        throw new BizException(ResultCodeEnum.PARAM_NOT_VALID);
+    }
+
+    /**
+     * 测试系统异常捕获
+     */
+    @GetMapping("/test/sysexception")
+    @ApiOperationLog(description = "测试系统异常捕获")
+    public Result<String> testSysException() {
+        int i = 1 / 0;
+        return Result.success("不会走到这里");
+    }
+
+    /**
+     * 测试是否真的登录了
+     */
+    @GetMapping("/test/isLogin")
+    public Result<?> isLogin() {
+        // 调用 SaToken 提供的方法，判断当前请求是否已登录
+        boolean isLogin = StpUtil.isLogin();
+
+        if (isLogin) {
+            // 已登录，获取当前登录的用户 ID
+            long loginId = StpUtil.getLoginIdAsLong();
+            log.info("==> 当前已登录, userId: {}", loginId);
+            return Result.success("当前登录用户 ID: " + loginId);
+        } else {
+            // 未登录
+            return Result.success("当前未登录");
+        }
+    }
+}
+
+===== agrimall-user/src/main/java/com/practice/agrimall/user/controller/UserController.java =====
+package com.practice.agrimall.user.controller;
+
+import cn.dev33.satoken.annotation.SaCheckLogin;
+import com.practice.agrimall.common.aspect.ApiOperationLog;
+import com.practice.agrimall.common.utils.Result;
+import com.practice.agrimall.user.enums.VerifyCodeTypeEnum;
+import com.practice.agrimall.user.model.*;
+import com.practice.agrimall.user.service.UserService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.*;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/24
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@RestController
+@RequestMapping("/user")
+@Slf4j
+@RequiredArgsConstructor
+public class UserController {
+
+    private final UserService userService;
+
+
+    @PostMapping("/register")
+    @ApiOperationLog(description = "注册用户")
+    public Result<Void> registerUser(@Valid @RequestBody RegisterUserReqVO vo) {
+        userService.registerUser(vo);
+        return Result.success();
+    }
+
+    @PostMapping("/login")
+    @ApiOperationLog(description = "登录用户")
+    public Result<LoginUserRspVO> loginUser(@Valid @RequestBody LoginUserReqVO vo) {
+        return Result.success(userService.loginUser(vo));
+    }
+
+    /**
+     * 发送验证码
+     */
+    @PostMapping("/code/send")
+    @ApiOperationLog(description = "发送验证码")
+    public Result<Void> sendVerifyCode(@Valid @RequestBody String mobile, VerifyCodeTypeEnum type) {
+        userService.sendVerifyCode(mobile, type);
+        return Result.success();
+    }
+
+    /**
+     * 退出登录
+     */
+    @PostMapping("/logout")
+    @ApiOperationLog(description = "退出登录")
+    public Result<Void> logout() {
+        userService.logout();
+        return Result.success();
+    }
+
+    /**
+     * 查看个人资料
+     */
+    @GetMapping("/profile")
+    @SaCheckLogin
+    @ApiOperationLog(description = "查看个人资料")
+    public Result<UserProfileRspVO> getProfile() {
+        return Result.success(userService.getProfile());
+    }
+
+    /**
+     * 修改个人资料（仅昵称、头像）
+     */
+    @PutMapping("/profile")
+    @SaCheckLogin
+    @ApiOperationLog(description = "修改个人资料")
+    public Result<Void> updateProfile(@Valid @RequestBody UpdateProfileReqDTO dto) {
+        userService.updateProfile(dto);
+        return Result.success();
+    }
+
+    @PostMapping("/mobile/old-code/send")
+    @SaCheckLogin
+    @ApiOperationLog(description = "换绑手机号-给旧号发验证码")
+    public Result<Void> sendVerifyCodeToOldMobile() {
+        userService.sendVerifyCodeToOldMobile();
+        return Result.success();
+    }
+
+    @PostMapping("mobile/verify-old")
+    @SaCheckLogin
+    @ApiOperationLog(description = "换绑手机号-验证旧号验证码")
+    public Result<String> verifyOldMobile(@RequestParam String code) {
+        return Result.success(userService.verifyOldMobile(code));
+    }
+
+    @PostMapping("mobile/new-code/send")
+    @ApiOperationLog(description = "换绑手机号-给新号发验证码")
+    public Result<Void> sendVerifyCodeToNewMobile(@RequestParam String mobile) {
+        userService.sendVerifyCodeToNewMobile(mobile);
+        return Result.success();
+    }
+
+    @PostMapping("mobile/update")
+    @SaCheckLogin
+    @ApiOperationLog(description = "换绑手机号-更新手机号")
+    public Result<Void> updateMobile(@Valid @RequestBody UpdateMobileReqDTO dto) {
+        userService.updateMobile(dto);
+        return Result.success();
+    }
+}
+
+===== agrimall-user/src/main/java/com/practice/agrimall/user/enums/LoginTypeEnum.java =====
+package com.practice.agrimall.user.enums;
+
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/25
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Getter
+@AllArgsConstructor
+public enum LoginTypeEnum {
+
+    PASSWORD(1, "密码登录"),
+    VERIFY_CODE(2, "验证码登录"),
+    ;
+
+    // 类型值
+    private final Integer code;
+    // 类型描述
+    private final String description;
+}
+
+===== agrimall-user/src/main/java/com/practice/agrimall/user/enums/UserStatusEnum.java =====
+package com.practice.agrimall.user.enums;
+
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+import java.util.Arrays;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/24
+ * @Version: v1.0.0
+ * @Description: 用户状态枚举
+ **/
+@Getter
+@AllArgsConstructor
+public enum UserStatusEnum {
+
+    DISABLED(0, "禁用"),
+    ENABLED(1, "启用");
+
+    // 状态值
+    private final Integer code;
+    // 状态描述
+    private final String description;
+
+    public static UserStatusEnum getByCode(Integer code) {
+        if (code == null) {
+            return null;
+        }
+        return Arrays.stream(values())
+                .filter(e -> e.code.equals(code))
+                .findFirst()
+                .orElse(null);
+    }
+}
+
+===== agrimall-user/src/main/java/com/practice/agrimall/user/enums/VerifyCodeTypeEnum.java =====
+package com.practice.agrimall.user.enums;
+
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/27
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Getter
+@AllArgsConstructor
+public enum VerifyCodeTypeEnum {
+
+    REGISTER(1, "register", "注册"),
+    LOGIN(2, "login", "登录"),
+    CHANGE_MOBILE_OLD(3, "verify_oldMobile", "换绑旧手机号验证"),
+    CHANGE_MOBILE_NEW(4, "verify_newMobile", "换绑新手机号验证"),
+    ;
+
+    // 类型值
+    private final Integer code;
+    // 场景标识
+    private final String purpose;
+    // 类型描述
+    private final String description;
+
+    /**
+     * 根据 code 获取枚举
+     *
+     * @param code
+     * @return
+     */
+    public static VerifyCodeTypeEnum getByCode(Integer code) {
+        for (VerifyCodeTypeEnum typeEnum : values()) {
+            if (typeEnum.getCode().equals(code)) {
+                return typeEnum;
+            }
+        }
+        return null;
+    }
+}
+
+===== agrimall-user/src/main/java/com/practice/agrimall/user/model/LoginUserReqVO.java =====
+package com.practice.agrimall.user.model;
+
+import jakarta.validation.constraints.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/24
+ * @Version: v1.0.0
+ * @Description: 用户登录
+ **/
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class LoginUserReqVO {
+
+    /**
+     * 手机号
+     */
+    @NotBlank(message = "手机号不能为空")
+    @Pattern(regexp = "^1[3-9]\\d{9}$", message = "手机号格式不正确")
+    private String mobile;
+
+    /**
+     * 登录类型  1-密码登录  2-验证码登录
+     */
+    @NotNull(message = "登录类型不能为空")
+    @Min(value = 1, message = "登录类型不正确")
+    @Max(value = 2, message = "登录类型不正确")
+    private Integer type;
+
+    /**
+     * 密码（type=1时必填）
+     */
+    private String password;
+
+    /**
+     * 验证码（type=2时必填）
+     */
+    private String verifyCode;
+}
+
+===== agrimall-user/src/main/java/com/practice/agrimall/user/model/LoginUserRspVO.java =====
+package com.practice.agrimall.user.model;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/25
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class LoginUserRspVO {
+
+    /**
+     * Token 令牌
+     */
+    private String token;
+
+    /**
+     * 用户信息
+     */
+    private UserInfo userInfo;
+
+    /**
+     * 用户信息内部类
+     */
+    @Data
+    @AllArgsConstructor
+    @NoArgsConstructor
+    @Builder
+    public static class UserInfo {
+
+        /**
+         * 用户 ID
+         */
+        private Long id;
+
+        /**
+         * 用户名
+         */
+        private String username;
+
+        /**
+         * 昵称
+         */
+        private String nickname;
+
+        /**
+         * 头像
+         */
+        private String avatar;
+
+        /**
+         * 用户类型
+         */
+        private Integer userType;
+    }
+}
+
+===== agrimall-user/src/main/java/com/practice/agrimall/user/model/RegisterUserReqVO.java =====
+package com.practice.agrimall.user.model;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/24
+ * @Version: v1.0.0
+ * @Description: 用户注册
+ **/
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+@Builder
+public class RegisterUserReqVO {
+
+
+    @NotNull(message = "用户类型不能为空")
+    private Integer userType;
+
+    /**
+     * 手机号（充当登录账号）
+     */
+    @NotBlank(message = "手机号不能为空")
+    @Pattern(regexp = "^1[3-9]\\d{9}$", message = "手机号格式不正确")
+    private String mobile;
+
+    /**
+     * 密码
+     */
+    @NotBlank(message = "密码不能为空")
+    @Size(min = 6, max = 32, message = "密码长度必须在6-32位之间")
+    private String password;
+
+    /**
+     * 短信验证码
+     */
+    @NotBlank(message = "验证码不能为空")
+    private String verifyCode;
+}
+
+===== agrimall-user/src/main/java/com/practice/agrimall/user/model/UpdateMobileReqDTO.java =====
+package com.practice.agrimall.user.model;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/27
+ * @Version: v1.0.0
+ * @Description: 修改手机号
+ **/
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class UpdateMobileReqDTO {
+
+
+    private String token;
+
+    @NotBlank(message = "手机号不能为空")
+    @Pattern(regexp = "^1[3-9]\\d{9}$", message = "手机号格式不正确")
+    private String mobile;
+
+    @NotBlank(message = "验证码不能为空")
+    @Pattern(regexp = "^\\d{6}$", message = "验证码必须是6位数字")
+    private String code;
+}
+
+===== agrimall-user/src/main/java/com/practice/agrimall/user/model/UpdateProfileReqDTO.java =====
+package com.practice.agrimall.user.model;
+
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/4
+ * @Version: v1.0.0
+ * @Description: 修改个人资料入参（只允许改展示字段，不含 userType/status/mobile 等敏感字段）
+ **/
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class UpdateProfileReqDTO {
+
+    /** 昵称，可为空表示不修改 */
+    @Size(max = 20, message = "昵称最多 20 个字符")
+    private String nickname;
+
+    /** 头像地址，可为空表示不修改 */
+    @Size(max = 500, message = "头像地址最多 500 个字符")
+    @Pattern(regexp = "^https?://.*$", message = "头像地址必须是 http(s) 链接")
+    private String avatar;
+}
+
+===== agrimall-user/src/main/java/com/practice/agrimall/user/model/UserProfileRspVO.java =====
+package com.practice.agrimall.user.model;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/3
+ * @Version: v1.0.0
+ * @Description: 个人资料出参（本人视角，只读，不含密码等敏感字段）
+ **/
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class UserProfileRspVO {
+
+    /** 用户 ID */
+    private Long id;
+
+    /** 登录账号，注册后不可修改 */
+    private String username;
+
+    /** 昵称，可修改，用于界面展示 */
+    private String nickname;
+
+    /** 手机号（本人资料返回完整号码） */
+    private String mobile;
+
+    /** 头像地址 */
+    private String avatar;
+
+    /** 用户类型：语义字符串 CONSUMER / FARMER / ADMIN / UNKNOWN */
+    private String userType;
+
+    /** 店铺 ID，null 表示当前没有店铺 */
+    private Long shopId;
+
+    /** 入驻申请状态：null=从未申请，0=待审核，1=通过，2=驳回。取最新一条申请 */
+    private Integer applyStatus;
+
+    /** 注册时间 */
+    private LocalDateTime createTime;
+}
+
+===== agrimall-user/src/main/java/com/practice/agrimall/user/service/Impl/UserServiceImpl.java =====
+package com.practice.agrimall.user.service.Impl;
+
+import cn.dev33.satoken.stp.StpUtil;
+import cn.hutool.core.convert.Convert;
+import cn.hutool.core.util.RandomUtil;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.practice.agrimall.common.entity.FarmerApplication;
+import com.practice.agrimall.common.entity.Shop;
+import com.practice.agrimall.common.entity.User;
+import com.practice.agrimall.common.enums.ResultCodeEnum;
+import com.practice.agrimall.common.exception.BizException;
+import com.practice.agrimall.common.mapper.FarmerApplyMapper;
+import com.practice.agrimall.common.mapper.ShopMapper;
+import com.practice.agrimall.common.mapper.UserMapper;
+import com.practice.agrimall.user.enums.LoginTypeEnum;
+import com.practice.agrimall.user.enums.UserStatusEnum;
+import com.practice.agrimall.common.enums.UserTypesEnum;
+import com.practice.agrimall.user.enums.VerifyCodeTypeEnum;
+import com.practice.agrimall.user.model.*;
+import com.practice.agrimall.user.service.UserService;
+import com.practice.agrimall.user.utils.NicknameUtil;
+import com.practice.agrimall.user.utils.UsernameUtil;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/24
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class UserServiceImpl implements UserService {
+
+    private final UserMapper userMapper;
+    private final ShopMapper shopMapper;
+    private final FarmerApplyMapper farmerApplyMapper;
+    private final PasswordEncoder passwordEncoder;
+    private final Executor bizExecutor;
+    private final StringRedisTemplate stringRedisTemplate;
+
+    /**
+     * 验证码校验 Lua 脚本
+     */
+    private final DefaultRedisScript<Long> checkAndDeleteVerifyCodeScript;
+
+    /**
+     * 登录失败次数校验 Lua 脚本
+     */
+    private final DefaultRedisScript<Long> checkAndIncrementLoginFailScript;
+
+    /**
+     * 验证码每日发送次数校验 Lua 脚本
+     */
+    private final DefaultRedisScript<Long> checkAndIncrementDailyLimitScript;
+
+    // Redis 中验证码的 Key 前缀
+    private static final String VERIFY_CODE_KEY_PREFIX = "verify_code:";
+    // Redis 中发送频率限制的 Key 前缀
+    private static final String VERIFY_CODE_LIMIT_KEY_PREFIX = "verify_code_limit:";
+    // Redis 中每日发送次数限制的 Key 前缀
+    private static final String VERIFY_CODE_DAILY_LIMIT_KEY_PREFIX = "verify_code_daily:";
+    // Redis 中登录失败次数的 Key 前缀
+    private static final String LOGIN_FAIL_COUNT_KEY_PREFIX = "login_fail_count:";
+    private static final String CHANGE_MOBILE_TOKEN_PREFIX = "change_mobile_token:";
+
+
+    // 登录失败次数上限（超过此值则临时锁定账号）
+    private static final Integer LOGIN_FAIL_MAX_COUNT = 5;
+    // 账号临时锁定时间（分钟）
+    private static final Long LOGIN_LOCK_MINUTES = 30L;
+    // 验证码每日发送次数上限
+    private static final Integer VERIFY_CODE_DAILY_LIMIT = 10;
+    // 验证码过期时间（分钟）
+    private static final Long VERIFY_CODE_EXPIRE_MINUTES = 5L;
+    // 发送频率限制时间（秒）
+    private static final Long VERIFY_CODE_LIMIT_SECONDS = 60L;
+    // 验证码长度
+    private static final int VERIFY_CODE_LENGTH = 6;
+
+    private String generateUniqueUsername() {
+        for (int i = 0; i < 5; i++) {
+            String username = UsernameUtil.generate();
+            Long count = userMapper.selectCount(
+                    new QueryWrapper<User>().eq("username", username)
+            );
+            if (count == null || count == 0) {
+                return username;
+            }
+        }
+        throw new BizException(ResultCodeEnum.SYSTEM_ERROR);
+    }
+
+
+    @Override
+    @Transactional
+    public void registerUser(RegisterUserReqVO vo) {
+        String mobile = vo.getMobile();
+        String password = vo.getPassword();
+        UserTypesEnum type = UserTypesEnum.getByCode(vo.getUserType());
+        if (type == null || type == UserTypesEnum.ADMIN) {
+            throw new BizException(ResultCodeEnum.USER_TYPE_INVALID);
+        }
+
+        // 1. 校验短信验证码
+        checkVerifyCode(vo.getVerifyCode(), vo.getMobile(), VerifyCodeTypeEnum.REGISTER.getPurpose());
+
+        // 2. 手机号唯一性预检
+        QueryWrapper<User> wrapper = new QueryWrapper<>();
+        wrapper.eq("mobile", vo.getMobile());
+        Long count = userMapper.selectCount(wrapper);
+        if (count != null && count > 0) {
+            throw new BizException(ResultCodeEnum.USER_MOBILE_EXISTS);
+        }
+
+        // 3. 组装实体，密码 BCrypt 加密
+        LocalDateTime now = LocalDateTime.now();
+        String username = generateUniqueUsername();
+        String nickname = NicknameUtil.generate();
+
+        User user = User.builder()
+                .username(username)
+                .nickname(nickname)
+                .userType(type.getCode())
+                .mobile(mobile)
+                .password(passwordEncoder.encode(password))
+                .status(UserStatusEnum.ENABLED.getCode())
+                .createTime(now)
+                .updateTime(now)
+                .build();
+
+        try {
+            userMapper.insert(user);
+        } catch (DuplicateKeyException e) {
+            if (userMapper.selectCount(new QueryWrapper<User>().eq("mobile", vo.getMobile())) > 0) {
+                throw new BizException(ResultCodeEnum.USER_MOBILE_EXISTS);
+            }
+            if (userMapper.selectCount(new QueryWrapper<User>().eq("username", username)) > 0) {
+                throw new BizException(ResultCodeEnum.USERNAME_EXISTS);
+            }
+            throw new BizException(ResultCodeEnum.SYSTEM_ERROR);
+        }
+
+        log.info("用户注册成功, userId={}, mobile={}", user.getId(), maskMobile(user.getMobile()));
+    }
+
+    @Override
+    public LoginUserRspVO loginUser(LoginUserReqVO vo) {
+        // 根据手机号查询用户
+        User user = userMapper.selectOne(
+                Wrappers.<User>lambdaQuery().eq(User::getMobile, vo.getMobile()));
+
+        // 1. 判断用户是否存在
+        if (user == null) {
+            // 密码登录：返回模糊错误提示
+            if (LoginTypeEnum.PASSWORD.getCode().equals(vo.getType())) {
+                throw new BizException(ResultCodeEnum.USER_LOGIN_CREDENTIAL_ERROR);
+            }
+            throw new BizException(ResultCodeEnum.USER_MOBILE_NOT_REGISTERED);
+        }
+
+        // 2. 校验用户状态（是否被禁用）
+        if (UserStatusEnum.DISABLED.getCode().equals(user.getStatus())) {
+            throw new BizException(ResultCodeEnum.USER_STATUS_DISABLED);
+        }
+
+        // 3. 根据登录类型，进行身份验证
+        if (LoginTypeEnum.PASSWORD.getCode().equals(vo.getType())) {
+            // 检查登录失败次数
+            checkLoginFailLimit(vo.getMobile());
+
+            // 密码登录：校验密码是否正确
+            checkPassword(vo.getPassword(), user.getPassword(), vo.getMobile());
+        } else if (LoginTypeEnum.VERIFY_CODE.getCode().equals(vo.getType())) {
+            // 验证码登录：校验验证码是否正确
+            checkVerifyCode(vo.getVerifyCode(), vo.getMobile(), VerifyCodeTypeEnum.LOGIN.getPurpose());
+        }
+
+        // 4. 调用 SaToken 执行登录，传入用户 ID
+        StpUtil.login(user.getId());
+
+        // 5. 获取 SaToken 生成的 Token
+        String token = StpUtil.getTokenValue();
+
+        LoginUserRspVO rspVO = LoginUserRspVO.builder()
+                .token(token)
+                .userInfo(
+                        LoginUserRspVO.UserInfo.builder()
+                                .id(user.getId())
+                                .username(user.getUsername())
+                                .nickname(user.getNickname())
+                                .avatar(user.getAvatar())
+                                .userType(user.getUserType())
+                                .build()
+                )
+                .build();
+
+        log.info("用户登录成功, userId={}, mobile={}", user.getId(), maskMobile(user.getMobile()));
+        return rspVO;
+    }
+
+    /**
+     * 校验密码
+     *
+     * @param rawPassword     用户输入的明文密码
+     * @param encodedPassword 数据库中存储的密文密码
+     * @param mobile          手机号（用于构建 Redis Key）
+     */
+    private void checkPassword(String rawPassword, String encodedPassword, String mobile) {
+        // 1. 判空：passwordEncoder.matches(null, ...) 会抛 IllegalArgumentException
+        // StringUtils.hasText() 不仅要求字符串不能为 null，而且不能是空字符串 ""，甚至不能是只有空格、制表符、换行符的“空白字符串”
+        if (!StringUtils.hasText(rawPassword)) {
+            // 登录失败次数 +1
+            addLoginFailCount(mobile);
+
+            throw new BizException(ResultCodeEnum.USER_LOGIN_CREDENTIAL_ERROR); // 改为模糊提示
+        }
+
+        // 2. BCrypt 校验：必须用 matches()，绝不能用 equals()
+        //    （BCrypt 每次加密结果都不同，因为自带随机盐）
+        if (!passwordEncoder.matches(rawPassword, encodedPassword)) {
+            // 登录失败次数 +1
+            addLoginFailCount(mobile);
+
+            throw new BizException(ResultCodeEnum.USER_LOGIN_CREDENTIAL_ERROR); // 改为模糊提示
+        }
+
+        // 密码校验成功
+        String failCountKey = LOGIN_FAIL_COUNT_KEY_PREFIX + mobile;
+        stringRedisTemplate.delete(failCountKey);
+    }
+
+    /**
+     * 校验短信验证码
+     *
+     * @param mobile     手机号（需要用它来拼 Redis Key）
+     * @param purpose    场景（登录/注册）
+     * @param verifyCode 用户输入的验证码
+     */
+    private void checkVerifyCode(String verifyCode, String mobile, String purpose) {
+        // 1. 非空校验
+        if (!StringUtils.hasText(verifyCode)) {
+            throw new BizException(ResultCodeEnum.USER_VERIFY_CODE_ERROR);
+        }
+
+        // 从 Redis 中获取对应手机号，对应场景的验证码
+        String redisKey = VERIFY_CODE_KEY_PREFIX + purpose + ":" + mobile;
+
+        // 执行 Lua 脚本：原子性地比对验证码并删除（匹配返回 1；不匹配或 Key 不存在返回 0）
+        Long result = stringRedisTemplate.execute(checkAndDeleteVerifyCodeScript,
+                Collections.singletonList(redisKey), verifyCode);
+
+        // 验证码错误或已过期
+        if (!Long.valueOf(1L).equals(result)) {
+            log.warn("验证码校验失败, mobile={}, purpose={}, result={}", maskMobile(mobile), purpose, result);
+            throw new BizException(ResultCodeEnum.USER_VERIFY_CODE_ERROR);
+        }
+
+    }
+
+    @Override
+    public void sendVerifyCode(String mobile, VerifyCodeTypeEnum type) {
+
+        // 发送频率限制：检查是否在 60 秒内重复发送
+        String limitKey = VERIFY_CODE_LIMIT_KEY_PREFIX + type.getPurpose() + ":" + mobile;
+        Boolean firstSend = stringRedisTemplate.opsForValue()
+                .setIfAbsent(limitKey, "1", VERIFY_CODE_LIMIT_SECONDS, TimeUnit.SECONDS);
+        if (!Boolean.TRUE.equals(firstSend)) {
+            throw new BizException(ResultCodeEnum.VERIFY_CODE_SEND_TOO_FREQUENT);
+        }
+        String purpose = type.getPurpose();
+
+        // 每日发送次数限制：同一手机号、同一场景，每天最多 10 条（Lua 原子：先判后增）
+        String dailyLimitKey = VERIFY_CODE_DAILY_LIMIT_KEY_PREFIX + purpose
+                + ":" + mobile + ":" + LocalDate.now();
+        checkDailySendLimit(dailyLimitKey, mobile);
+
+        // 生成 6 位随机数字验证码
+        String verifyCode = RandomUtil.randomNumbers(VERIFY_CODE_LENGTH);
+
+        // 写入 Redis，5 分钟有效
+        String redisKey = VERIFY_CODE_KEY_PREFIX + purpose + ":" + mobile;
+        stringRedisTemplate.opsForValue()
+                .set(redisKey, verifyCode, VERIFY_CODE_EXPIRE_MINUTES, TimeUnit.MINUTES);
+
+        // 异步发送短信验证码
+        bizExecutor.execute(() -> sendSms(mobile));
+
+        log.info("验证码已下发, mobile={}, type={}", maskMobile(mobile), type.getDescription());
+    }
+
+    /**
+     * 发送短信验证码（异步执行，由线程池调度）
+     *
+     * @param mobile     手机号
+     */
+    private void sendSms(String mobile) {
+        try {
+            // TODO: 调用短信服务商 API 发送验证码
+
+            log.info("==> 验证码发送成功, mobile: {}", maskMobile(mobile));
+        } catch (Exception e) {
+            log.error("==> 验证码发送失败, mobile: {}", maskMobile(mobile), e);
+        }
+    }
+
+    /**
+     * 校验并累加每日发送次数（Lua 原子执行：先判后增，超限不累加，并保证 Key 有过期时间）
+     *
+     * @param dailyLimitKey 每日计数 Key（含日期，如 verify_code_daily:register:138****8001:2026-10-06）
+     */
+    private void checkDailySendLimit(String dailyLimitKey, String mobile) {
+        // 用同一个 now 计算，避免跨零点时 Key 日期与 TTL 不一致
+        LocalDateTime now = LocalDateTime.now();
+        long secondsUntilMidnight = Duration.between(
+                now, now.toLocalDate().plusDays(1).atStartOfDay()).getSeconds();
+        // 兜底：23:59:59.x 时算出来是 0，而 EXPIRE 0 会直接删掉 Key，至少给 1 秒
+        secondsUntilMidnight = Math.max(secondsUntilMidnight, 1L);
+
+        // 执行 Lua 脚本：达上限返回 -1；未达上限返回累加后的值
+        Long dailyCount = stringRedisTemplate.execute(checkAndIncrementDailyLimitScript,
+                Collections.singletonList(dailyLimitKey), // 表示只有一个Key
+                String.valueOf(VERIFY_CODE_DAILY_LIMIT),
+                String.valueOf(secondsUntilMidnight));
+
+        // fail-closed：拿不到计数就拒绝，绝不放行（否则限流会被绕过）
+        if (dailyCount == null) {
+            log.error("验证码每日计数获取失败, mobile={}", maskMobile(mobile));
+            throw new BizException(ResultCodeEnum.SYSTEM_ERROR);
+        }
+
+        // 已达每日上限
+        if (Long.valueOf(-1L).equals(dailyCount)) {
+            log.warn("验证码每日发送次数已达上限, mobile={}", maskMobile(mobile));
+            throw new BizException(ResultCodeEnum.VERIFY_CODE_DAILY_LIMIT_EXCEEDED);
+        }
+
+        log.info("验证码每日计数 +1, 今日第 {} 次, mobile={}", dailyCount, maskMobile(mobile));
+    }
+
+    /**
+     * 检查登录失败次数是否超限
+     *
+     * @param mobile 手机号
+     */
+    private void checkLoginFailLimit(String mobile) {
+        // 构建 Redis Key
+        String failCountKey = LOGIN_FAIL_COUNT_KEY_PREFIX + mobile;
+
+        // 查询 Redis 缓存中的计数
+        String failCountStr = stringRedisTemplate.opsForValue().get(failCountKey);
+
+        // key 不存在 = 从未失败过，直接放行
+        if (!StringUtils.hasText(failCountStr)) {
+            return;
+        }
+
+        int failCount = Convert.toInt(failCountStr, 0);
+        if (failCount >= LOGIN_FAIL_MAX_COUNT) {
+            log.warn("账号已被临时锁定, mobile={}, failCount={}", maskMobile(mobile), failCount);
+            throw new BizException(ResultCodeEnum.LOGIN_FAIL_TOO_MANY);
+        }
+    }
+
+    /**
+     * 累加登录失败次数
+     *
+     * @param mobile 手机号
+     */
+    private void addLoginFailCount(String mobile) {
+        // 构建 Redis Key
+        String failCountKey = LOGIN_FAIL_COUNT_KEY_PREFIX + mobile;
+
+        // 执行 Lua 脚本：原子性地检查失败次数并累加（超限返回 -1；未超限返回累加后的值）
+        Long result = stringRedisTemplate.execute(checkAndIncrementLoginFailScript,
+                Collections.singletonList(failCountKey),
+                String.valueOf(LOGIN_FAIL_MAX_COUNT),
+                String.valueOf(LOGIN_LOCK_MINUTES * 60));
+
+        // fail-closed：拿不到计数就拒绝，绝不放行（否则限流会被绕过）
+        if (result == null) {
+            log.error("登录失败次数获取失败, mobile={}", maskMobile(mobile));
+            throw new BizException(ResultCodeEnum.SYSTEM_ERROR);
+        }
+        // 失败次数已达上限，直接拒绝
+        if (Long.valueOf(-1L).equals(result)) {
+            throw new BizException(ResultCodeEnum.LOGIN_FAIL_TOO_MANY);
+        }
+
+        log.info("登录失败次数 +1, mobile={}, failCount={}", maskMobile(mobile), result);
+    }
+
+    /**
+     * 退出登录
+     *
+     */
+    @Override
+    public void logout() {
+        // 未登录直接拒绝，不依赖 Sa-Token 拦截器是否已配置
+        if (!StpUtil.isLogin()) {
+            throw new BizException(ResultCodeEnum.UNAUTHORIZED);
+        }
+
+        // 获取当前请求中的Token值
+        String tokenValue = StpUtil.getTokenValue();
+        // 获取当前登录用户的ID
+        Object userId = StpUtil.getLoginId();
+
+        // 调用 SaToken 的退出登录方法
+        // 此方法会自动从请求头中获取 Token，然后清楚该 Token 对应的会话信息
+        StpUtil.logout();
+
+        log.info("==> 用户退出登录，userId：{}, token：{}", userId, maskToken(tokenValue));
+    }
+
+    /**
+     * 令牌脱敏，避免完整凭证落盘到日志文件
+     */
+    private String maskToken(String token) {
+        if (!StringUtils.hasText(token)) {
+            return "无";
+        }
+        return token.length() > 8 ? token.substring(0, 8) + "******" : "******";
+    }
+
+    private String maskMobile(String mobile) {
+        if (mobile == null || mobile.length() < 7) {
+            return mobile;
+        }
+        return mobile.substring(0, 3) + "****" + mobile.substring(7);
+    }
+
+    /**
+     * 查看个人资料
+     */
+    @Override
+    public UserProfileRspVO getProfile() {
+        Long userId = StpUtil.getLoginIdAsLong();
+        User user = userMapper.selectById(userId);
+
+        if (Objects.isNull(user)) {
+            StpUtil.logout();
+            throw new BizException(ResultCodeEnum.USER_NOT_EXIST);
+        }
+
+        if(!UserStatusEnum.ENABLED.getCode().equals(user.getStatus())) {
+            StpUtil.logout();
+            throw new BizException(ResultCodeEnum.USER_STATUS_DISABLED);
+        }
+
+        UserTypesEnum userTypeEnum = UserTypesEnum.getByCode(user.getUserType());
+
+        Shop shop = shopMapper.selectOne(
+                Wrappers.<Shop>lambdaQuery()
+                        .select(Shop::getId)
+                        .eq(Shop::getId, userId));
+
+        FarmerApplication latestApplication = farmerApplyMapper.selectOne(
+                Wrappers.<FarmerApplication>lambdaQuery()
+                        .select(FarmerApplication::getStatus)
+                        .eq(FarmerApplication::getUserId, userId)
+                        .orderByDesc(FarmerApplication::getApplyTime)
+                        .last("limit 1"));
+
+        return UserProfileRspVO.builder()
+                .id(user.getId())
+                .username(user.getUsername())
+                .nickname(user.getNickname())
+                .mobile(user.getMobile())
+                .avatar(user.getAvatar())
+                .userType(userTypeEnum == null ? "UNKNOWN" : userTypeEnum.name())
+                .shopId(shop == null ? null : shop.getId())
+                .applyStatus(latestApplication == null ? null : latestApplication.getStatus())
+                .createTime(user.getCreateTime())
+                .build();
+    }
+
+    /**
+     * 修改个人资料
+     */
+    @Override
+    public void updateProfile(UpdateProfileReqDTO dto) {
+        Long userId = StpUtil.getLoginIdAsLong();
+
+        User update = new User();
+        update.setId(userId);
+        boolean changed = false;
+
+        if (StringUtils.hasText(dto.getNickname())) {
+            update.setNickname(dto.getNickname());
+            changed = true;
+        }
+        if (dto.getAvatar() != null) {
+            update.setAvatar(dto.getAvatar());
+            changed = true;
+        }
+
+        if (!changed) {
+            return;
+        }
+        update.setUpdateTime(LocalDateTime.now());
+        userMapper.updateById(update);
+    }
+
+    /**
+     * 给旧手机号发送验证码
+     */
+    @Override
+    public void sendVerifyCodeToOldMobile() {
+        Long userId = StpUtil.getLoginIdAsLong();
+        User user = userMapper.selectById(userId);
+        sendVerifyCode(user.getMobile(), VerifyCodeTypeEnum.CHANGE_MOBILE_OLD);
+    }
+
+    /**
+     * 校验旧手机号，通过返回换绑令牌
+     */
+    @Override
+    public String verifyOldMobile(String code) {
+        Long userId = StpUtil.getLoginIdAsLong();
+        User user = userMapper.selectById(userId);
+
+        // 1. 校验旧号验证码（一次性，purpose 写死为 CHANGE_MOBILE_OLD）
+        checkVerifyCode(code, user.getMobile(), VerifyCodeTypeEnum.CHANGE_MOBILE_OLD.getPurpose());
+
+        // 2. 生成换绑令牌，绑定当前用户，存 Redis 5 分钟
+        String token = UUID.randomUUID().toString().replace("-", "");
+        stringRedisTemplate.opsForValue().set(
+                CHANGE_MOBILE_TOKEN_PREFIX + userId, token, 5, TimeUnit.MINUTES);
+
+        return token;
+    }
+
+    /**
+     * 给新手机号发送验证码
+     */
+    @Override
+    public void sendVerifyCodeToNewMobile(String mobile) {
+        if (userMapper.selectCount(
+                Wrappers.<User>lambdaQuery().eq(User::getMobile, mobile)) > 0) {
+            throw new BizException(ResultCodeEnum.USER_MOBILE_EXISTS);
+        }
+
+        sendVerifyCode(mobile, VerifyCodeTypeEnum.CHANGE_MOBILE_NEW);
+    }
+
+    /**
+     * 执行换绑手机号
+     */
+    @Override
+    public void updateMobile(UpdateMobileReqDTO dto) {
+        Long userId = StpUtil.getLoginIdAsLong();
+        User current = userMapper.selectById(userId);
+        // 1. 校验 token：从 Redis 取出来比对，防跳过第一步
+        String cached = stringRedisTemplate.opsForValue().get("change_mobile_token:" + userId);
+        if (cached == null || !cached.equals(dto.getToken())) {
+            throw new BizException(ResultCodeEnum.USER_VERIFY_CODE_ERROR);
+        }
+
+        checkVerifyCode(dto.getCode(), dto.getMobile(), VerifyCodeTypeEnum.CHANGE_MOBILE_NEW.getPurpose());
+
+        int rows = userMapper.update(null, Wrappers.lambdaUpdate(User.class)
+                .set(User::getMobile, dto.getMobile())
+                .set(User::getUpdateTime, LocalDateTime.now())
+                .eq(User::getId, userId)
+                .eq(User::getMobile, current.getMobile()));
+        if (rows == 0) {
+            throw new BizException(ResultCodeEnum.SYSTEM_ERROR);
+        }
+
+        stringRedisTemplate.delete("change_mobile_token:" + userId);
+    }
+}
+
+===== agrimall-user/src/main/java/com/practice/agrimall/user/service/UserService.java =====
+package com.practice.agrimall.user.service;
+
+import com.practice.agrimall.user.enums.VerifyCodeTypeEnum;
+import com.practice.agrimall.user.model.*;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/24
+ * @Version: v1.0.0
+ * @Description: 用户业务
+ **/
+public interface UserService {
+
+    /**
+     * 注册用户
+     * @param registerUserReqVO 注册用户请求参数
+     */
+    void registerUser(RegisterUserReqVO registerUserReqVO);
+
+    /**
+     * 登录用户
+     * @param loginUserReqVO 登录用户请求参数
+     * @return 登录用户响应参数
+     */
+    LoginUserRspVO loginUser(LoginUserReqVO loginUserReqVO);
+
+    /**
+     * 发送验证码
+     */
+    void sendVerifyCode(String mobile, VerifyCodeTypeEnum type);
+
+    /**
+     * 退出登录
+     */
+    void logout();
+
+    /**
+     * 查看个人资料
+     */
+    UserProfileRspVO getProfile();
+
+    /**
+     * 修改个人资料
+     */
+    void updateProfile(UpdateProfileReqDTO dto);
+
+    /**
+     * 给旧手机号发送验证码
+     */
+    void sendVerifyCodeToOldMobile();
+
+    /**
+     * 校验旧手机号验证码，返回换绑令牌
+     */
+    String verifyOldMobile(String code);
+
+    /**
+     * 给新手机发送验证码
+     */
+    void sendVerifyCodeToNewMobile(String mobile);
+
+    /**
+     * 执行换绑手机号
+     */
+    void updateMobile(UpdateMobileReqDTO dto);
+}
+
+===== agrimall-user/src/main/java/com/practice/agrimall/user/utils/NicknameUtil.java =====
+package com.practice.agrimall.user.utils;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/11/27
+ * @Version: v1.0.0
+ * @Description:
+ **/
+
+import java.util.concurrent.ThreadLocalRandom;
+
+/**
+ * 昵称生成工具
+ */
+public final class NicknameUtil {
+
+    /**
+     * 昵称前缀
+     */
+    private static final String PREFIX = "用户";
+
+    /**
+     * 随机数字下界（含）：100000
+     */
+    private static final int MIN = 100_000;
+
+    /**
+     * 随机数字上界（不含）：1000000
+     */
+    private static final int MAX = 1_000_000;
+
+    private NicknameUtil() {
+        // 工具类，禁止实例化
+    }
+
+    /**
+     * 生成随机昵称，格式：用户 + 6 位随机数字，例如 用户382910
+     *
+     * @return 昵称
+     */
+    public static String generate() {
+        return PREFIX + ThreadLocalRandom.current().nextInt(MIN, MAX);
+
+    }
+}
+
+===== agrimall-user/src/main/java/com/practice/agrimall/user/utils/UsernameUtil.java =====
+package com.practice.agrimall.user.utils;
+
+import java.util.concurrent.ThreadLocalRandom;
+
+public final class UsernameUtil {
+
+    private static final String PREFIX = "u_";
+
+    private static final String CHARS =
+            "abcdefghijklmnopqrstuvwxyz0123456789";
+
+    private static final int SUFFIX_LENGTH = 10;
+
+    private UsernameUtil() {}
+
+    /**
+     * 生成微信号风格的用户名，例如：u_a3f9k2m1q8
+     */
+    public static String generate() {
+        StringBuilder sb = new StringBuilder(PREFIX);
+        for (int i = 0; i < SUFFIX_LENGTH; i++) {
+            sb.append(CHARS.charAt(
+                    ThreadLocalRandom.current().nextInt(CHARS.length())
+            ));
+        }
+        return sb.toString();
+    }
+}
+
+===== pom.xml =====
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.5.2</version>
+        <relativePath/> <!-- lookup parent from repository -->
+    </parent>
+
+    <groupId>com.practice.agrimall</groupId>
+    <artifactId>AgriMall</artifactId>
+    <version>1.0-SNAPSHOT</version>
+    <name>AgriMall</name>
+    <description>农产品助农销售平台</description>
+
+    <packaging>pom</packaging>
+
+    <!-- 子模块管理 -->
+
+    <modules>
+        <!-- 公共模块 -->
+        <module>agrimall-common</module>
+        <!-- 用户与权限管理模块 -->
+        <module>agrimall-user</module>
+        <!-- 商品与店铺管理模块-->
+        <module>agrimall-goods</module>
+        <!-- 订单交易模块-->
+        <module>agrimall-order</module>
+        <!-- 启动模块，负责整合所有业务模块-->
+        <module>agrimall-app</module>
+        <!-- 评价与互动模块-->
+        <module>agrimall-market</module>
+        <module>agrimall-stats</module>
+    </modules>
+
+    <properties>
+        <java.version>17</java.version>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+
+        <!-- Spring Boot 未管理的三方依赖才需要在这里声明版本 -->
+        <mybatis-plus.version>3.5.10.1</mybatis-plus.version>
+        <disruptor.version>3.4.4</disruptor.version>
+        <freemarker.version>2.3.33</freemarker.version>
+        <!-- SaToken 版本 -->
+        <sa-token.version>1.45.0</sa-token.version>
+        <!-- Hutool 版本 -->
+        <hutool.version>5.8.38</hutool.version>
+        <!-- Redisson 版本 -->
+        <redisson.version>3.52.0</redisson.version>
+    </properties>
+
+    <!-- 统一依赖管理 -->
+    <dependencyManagement>
+        <dependencies>
+            <!-- 公共模块 -->
+            <dependency>
+                <groupId>com.practice.agrimall</groupId>
+                <artifactId>agrimall-common</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- 用户与权限管理模块 -->
+            <dependency>
+                <groupId>com.practice.agrimall</groupId>
+                <artifactId>agrimall-user</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- 商品与店铺管理模块 -->
+            <dependency>
+                <groupId>com.practice.agrimall</groupId>
+                <artifactId>agrimall-goods</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- 订单交易模块 -->
+            <dependency>
+                <groupId>com.practice.agrimall</groupId>
+                <artifactId>agrimall-order</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- 评价与互动模块 -->
+            <dependency>
+                <groupId>com.practice.agrimall</groupId>
+                <artifactId>agrimall-market</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- 统计分析模块 -->
+            <dependency>
+                <groupId>com.practice.agrimall</groupId>
+                <artifactId>agrimall-stats</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <!--  MyBatis-Plus  -->
+            <dependency>
+                <groupId>com.baomidou</groupId>
+                <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
+                <version>${mybatis-plus.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.baomidou</groupId>
+                <artifactId>mybatis-plus-jsqlparser</artifactId>
+                <version>${mybatis-plus.version}</version>
+            </dependency>
+
+            <!-- 模板引擎：Boot 已管理 freemarker 版本，无需写 version -->
+            <dependency>
+                <groupId>org.freemarker</groupId>
+                <artifactId>freemarker</artifactId>
+                <version>${freemarker.version}</version>
+            </dependency>
+
+            <!-- ===== 全局排除 Logback，统一使用 Log4j2 ===== -->
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-starter</artifactId>
+                <exclusions>
+                    <exclusion>
+                        <groupId>org.springframework.boot</groupId>
+                        <artifactId>spring-boot-starter-logging</artifactId>
+                    </exclusion>
+                </exclusions>
+            </dependency>
+
+            <!-- SaToken 权限认证框架（适配 Spring Boot 3） -->
+            <dependency>
+                <groupId>cn.dev33</groupId>
+                <artifactId>sa-token-spring-boot3-starter</artifactId>
+                <version>${sa-token.version}</version>
+            </dependency>
+
+            <!-- Sa-Token 整合 RedisTemplate -->
+            <dependency>
+                <groupId>cn.dev33</groupId>
+                <artifactId>sa-token-redis-template</artifactId>
+                <version>${sa-token.version}</version>
+            </dependency>
+
+            <!-- Hutool 工具类库 -->
+            <dependency>
+                <groupId>cn.hutool</groupId>
+                <artifactId>hutool-all</artifactId>
+                <version>${hutool.version}</version>
+            </dependency>
+
+            <!-- Redisson（提供布隆过滤器等高级数据结构） -->
+            <dependency>
+                <groupId>org.redisson</groupId>
+                <artifactId>redisson</artifactId>
+                <version>${redisson.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- ===== Log4j2 ===== -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-log4j2</artifactId>
+        </dependency>
+        <!-- 高性能异步日志：Disruptor 环形队列，版本由 Spring Boot 管理，不用写 version -->
+        <dependency>
+            <groupId>com.lmax</groupId>
+            <artifactId>disruptor</artifactId>
+            <version>${disruptor.version}</version>
+        </dependency>
+        <!-- Windows 终端 ANSI 颜色支持（Log4j2 的 %highlight/%style 依赖它） -->
+        <dependency>
+            <groupId>org.fusesource.jansi</groupId>
+            <artifactId>jansi</artifactId>
+            <version>2.4.1</version>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <!-- 统一插件管理 -->
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-maven-plugin</artifactId>
+                </plugin>
+
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <configuration>
+                        <annotationProcessorPaths>
+                            <path>
+                                <groupId>org.projectlombok</groupId>
+                                <artifactId>lombok</artifactId>
+                                <version>${lombok.version}</version>
+                            </path>
+                        </annotationProcessorPaths>
+                    </configuration>
+                </plugin>
+
+            </plugins>
+        </pluginManagement>
+    </build>
+
+</project>

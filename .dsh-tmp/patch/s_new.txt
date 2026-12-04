@@ -1,0 +1,12 @@
+    /**
+     * 发送验证码
+     */
+    void sendVerifyCode(String mobile, VerifyCodeTypeEnum type);
+
+    /**
+     * 通用发送验证码入口（只允许注册、登录两种场景）
+     *
+     * @param mobile   手机号
+     * @param typeCode 验证码类型码
+     */
+    void sendVerifyCodeForScene(String mobile, Integer typeCode);

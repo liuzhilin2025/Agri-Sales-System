@@ -1,0 +1,10 @@
+        return UserProfileRspVO.builder()
+                .id(user.getId())
+                .username(user.getUsername())
+                .nickname(user.getNickname())
+                .mobile(user.getMobile())
+                .avatar(user.getAvatar())
+                .userType(user.getUserType())
+                .status(user.getStatus())
+                .createTime(user.getCreateTime())
+                .build();

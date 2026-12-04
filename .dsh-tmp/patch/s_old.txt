@@ -1,0 +1,4 @@
+    /**
+     * 发送验证码
+     */
+    void sendVerifyCode(String mobile, VerifyCodeTypeEnum type);

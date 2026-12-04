@@ -1,0 +1,4 @@
+    USER_NOT_EXIST("20015", "用户不存在"),
+    USER_MOBILE_SAME("20016", "新手机号不能与当前手机号相同"),
+    MOBILE_CHANGE_TOKEN_INVALID("20017", "换绑凭证已失效，请重新验证原手机号"),
+    MOBILE_CHANGE_TOO_FREQUENT("20018", "手机号换绑过于频繁，请明天再试"),

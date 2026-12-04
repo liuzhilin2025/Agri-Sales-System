@@ -1,0 +1,12 @@
+    /**
+     * 给新手机号发送验证码
+     */
+    @Override
+    public void sendVerifyCodeToNewMobile(String mobile) {
+        if (userMapper.selectCount(
+                Wrappers.<User>lambdaQuery().eq(User::getMobile, mobile)) > 0) {
+            throw new BizException(ResultCodeEnum.USER_MOBILE_EXISTS);
+        }
+
+        sendVerifyCode(mobile, VerifyCodeTypeEnum.CHANGE_MOBILE_NEW);
+    }

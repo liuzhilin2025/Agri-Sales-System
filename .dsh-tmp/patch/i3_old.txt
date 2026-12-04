@@ -1,0 +1,9 @@
+    /**
+     * 给旧手机号发送验证码
+     */
+    @Override
+    public void sendVerifyCodeToOldMobile() {
+        Long userId = StpUtil.getLoginIdAsLong();
+        User user = userMapper.selectById(userId);
+        sendVerifyCode(user.getMobile(), VerifyCodeTypeEnum.CHANGE_MOBILE_OLD);
+    }

@@ -1,0 +1,6 @@
+public class UpdateMobileReqDTO {
+
+
+    private String token;
+
+    @NotBlank(message = "手机号不能为空")

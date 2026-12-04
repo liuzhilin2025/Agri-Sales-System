@@ -1,0 +1,26 @@
+    /**
+     * 执行换绑手机号
+     */
+    @Override
+    public void updateMobile(UpdateMobileReqDTO dto) {
+        Long userId = StpUtil.getLoginIdAsLong();
+        User current = userMapper.selectById(userId);
+        // 1. 校验 token：从 Redis 取出来比对，防跳过第一步
+        String cached = stringRedisTemplate.opsForValue().get("change_mobile_token:" + userId);
+        if (cached == null || !cached.equals(dto.getToken())) {
+            throw new BizException(ResultCodeEnum.USER_VERIFY_CODE_ERROR);
+        }
+
+        checkVerifyCode(dto.getCode(), dto.getMobile(), VerifyCodeTypeEnum.CHANGE_MOBILE_NEW.getPurpose());
+
+        int rows = userMapper.update(null, Wrappers.lambdaUpdate(User.class)
+                .set(User::getMobile, dto.getMobile())
+                .set(User::getUpdateTime, LocalDateTime.now())
+                .eq(User::getId, userId)
+                .eq(User::getMobile, current.getMobile()));
+        if (rows == 0) {
+            throw new BizException(ResultCodeEnum.SYSTEM_ERROR);
+        }
+
+        stringRedisTemplate.delete("change_mobile_token:" + userId);
+    }

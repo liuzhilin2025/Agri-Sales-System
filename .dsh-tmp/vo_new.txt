@@ -1,0 +1,51 @@
+package com.practice.agrimall.user.model;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/3
+ * @Version: v1.0.0
+ * @Description: 个人资料出参（本人视角，只读，不含密码等敏感字段）
+ **/
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class UserProfileRspVO {
+
+    /** 用户 ID */
+    private Long id;
+
+    /** 登录账号，注册后不可修改 */
+    private String username;
+
+    /** 昵称，可修改，用于界面展示 */
+    private String nickname;
+
+    /** 手机号（本人资料返回完整号码） */
+    private String mobile;
+
+    /** 头像地址 */
+    private String avatar;
+
+    /** 用户类型：0 消费者，1 农户，2 管理员 */
+    private Integer userType;
+
+    /** 用户类型描述，由后端枚举转换，避免前端硬编码文案 */
+    private String userTypeDesc;
+
+    /** 账号状态：0 禁用，1 启用 */
+    private Integer status;
+
+    /** 账号状态描述，由后端枚举转换 */
+    private String statusDesc;
+
+    /** 注册时间 */
+    private LocalDateTime createTime;
+}

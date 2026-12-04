@@ -5,25 +5,25 @@ import cn.hutool.core.convert.Convert;
 import cn.hutool.core.util.RandomUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.practice.agrimall.common.entity.FarmerApplication;
+import com.practice.agrimall.common.entity.Shop;
 import com.practice.agrimall.common.entity.User;
 import com.practice.agrimall.common.enums.ResultCodeEnum;
 import com.practice.agrimall.common.exception.BizException;
+import com.practice.agrimall.common.mapper.FarmerApplyMapper;
+import com.practice.agrimall.common.mapper.ShopMapper;
 import com.practice.agrimall.common.mapper.UserMapper;
 import com.practice.agrimall.user.enums.LoginTypeEnum;
 import com.practice.agrimall.user.enums.UserStatusEnum;
 import com.practice.agrimall.common.enums.UserTypesEnum;
 import com.practice.agrimall.user.enums.VerifyCodeTypeEnum;
-import com.practice.agrimall.user.model.LoginUserReqVO;
-import com.practice.agrimall.user.model.LoginUserRspVO;
-import com.practice.agrimall.user.model.RegisterUserReqVO;
-import com.practice.agrimall.user.model.SendVerifyCodeReqVO;
+import com.practice.agrimall.user.model.*;
 import com.practice.agrimall.user.service.UserService;
 import com.practice.agrimall.user.utils.NicknameUtil;
 import com.practice.agrimall.user.utils.UsernameUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -36,6 +36,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 
@@ -51,6 +52,8 @@ import java.util.concurrent.TimeUnit;
 public class UserServiceImpl implements UserService {
 
     private final UserMapper userMapper;
+    private final ShopMapper shopMapper;
+    private final FarmerApplyMapper farmerApplyMapper;
     private final PasswordEncoder passwordEncoder;
     private final Executor bizExecutor;
     private final StringRedisTemplate stringRedisTemplate;
@@ -78,6 +81,12 @@ public class UserServiceImpl implements UserService {
     private static final String VERIFY_CODE_DAILY_LIMIT_KEY_PREFIX = "verify_code_daily:";
     // Redis 中登录失败次数的 Key 前缀
     private static final String LOGIN_FAIL_COUNT_KEY_PREFIX = "login_fail_count:";
+    // Redis 中换绑手机号令牌的 Key 前缀
+    private static final String CHANGE_MOBILE_TOKEN_PREFIX = "change_mobile_token:";
+    // Redis 中换绑手机号次数的 Key 前缀（按 用户 + 日期 计数）
+    private static final String CHANGE_MOBILE_DAILY_LIMIT_KEY_PREFIX = "change_mobile_daily:";
+    // Redis 中重置密码令牌的 Key 前缀
+    private static final String RESET_PASSWORD_TOKEN_PREFIX = "reset_password_token:";
 
     // 登录失败次数上限（超过此值则临时锁定账号）
     private static final Integer LOGIN_FAIL_MAX_COUNT = 5;
@@ -91,6 +100,14 @@ public class UserServiceImpl implements UserService {
     private static final Long VERIFY_CODE_LIMIT_SECONDS = 60L;
     // 验证码长度
     private static final int VERIFY_CODE_LENGTH = 6;
+    // 换绑令牌有效期（分钟）
+    private static final long CHANGE_MOBILE_TOKEN_EXPIRE_MINUTES = 5L;
+    // 重置密码令牌有效期（分钟）
+    private static final long RESET_PASSWORD_TOKEN_EXPIRE_MINUTES = 5L;
+    // 单个账号每日最多换绑手机号次数
+    private static final int CHANGE_MOBILE_DAILY_LIMIT = 3;
+    // 手机号格式，与 DTO 上的 @Pattern 保持一致
+    private static final String MOBILE_REGEX = "^1[3-9]\\d{9}$";
 
     private String generateUniqueUsername() {
         for (int i = 0; i < 5; i++) {
@@ -273,24 +290,16 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public void sendVerifyCode(SendVerifyCodeReqVO sendVerifyCodeReqVO) {
-        String mobile = sendVerifyCodeReqVO.getMobile();
-        Integer type = sendVerifyCodeReqVO.getType();
-
-        // 判断验证码类型是否合法
-        VerifyCodeTypeEnum verifyCodeType = VerifyCodeTypeEnum.getByCode(type);
-        if (Objects.isNull(verifyCodeType)) {
-            throw new BizException(ResultCodeEnum.VERIFY_CODE_TYPE_ERROR);
-        }
+    public void sendVerifyCode(String mobile, VerifyCodeTypeEnum type) {
 
         // 发送频率限制：检查是否在 60 秒内重复发送
-        String limitKey = VERIFY_CODE_LIMIT_KEY_PREFIX + verifyCodeType.getPurpose() + ":" + mobile;
+        String limitKey = VERIFY_CODE_LIMIT_KEY_PREFIX + type.getPurpose() + ":" + mobile;
         Boolean firstSend = stringRedisTemplate.opsForValue()
                 .setIfAbsent(limitKey, "1", VERIFY_CODE_LIMIT_SECONDS, TimeUnit.SECONDS);
         if (!Boolean.TRUE.equals(firstSend)) {
             throw new BizException(ResultCodeEnum.VERIFY_CODE_SEND_TOO_FREQUENT);
         }
-        String purpose = verifyCodeType.getPurpose();
+        String purpose = type.getPurpose();
 
         // 每日发送次数限制：同一手机号、同一场景，每天最多 10 条（Lua 原子：先判后增）
         String dailyLimitKey = VERIFY_CODE_DAILY_LIMIT_KEY_PREFIX + purpose
@@ -306,18 +315,17 @@ public class UserServiceImpl implements UserService {
                 .set(redisKey, verifyCode, VERIFY_CODE_EXPIRE_MINUTES, TimeUnit.MINUTES);
 
         // 异步发送短信验证码
-        bizExecutor.execute(() -> sendSms(mobile, verifyCode));
+        bizExecutor.execute(() -> sendSms(mobile));
 
-        log.info("验证码已下发, mobile={}, type={}", maskMobile(mobile), verifyCodeType.getDescription());
+        log.info("验证码已下发, mobile={}, type={}", maskMobile(mobile), type.getDescription());
     }
 
     /**
      * 发送短信验证码（异步执行，由线程池调度）
      *
      * @param mobile     手机号
-     * @param verifyCode 验证码
      */
-    private void sendSms(String mobile, String verifyCode) {
+    private void sendSms(String mobile) {
         try {
             // TODO: 调用短信服务商 API 发送验证码
 
@@ -453,4 +461,320 @@ public class UserServiceImpl implements UserService {
         return mobile.substring(0, 3) + "****" + mobile.substring(7);
     }
 
+    /**
+     * 查看个人资料
+     */
+    @Override
+    public UserProfileRspVO getProfile() {
+        User user = getCurrentEnabledUser();
+
+        UserTypesEnum userTypeEnum = UserTypesEnum.getByCode(user.getUserType());
+
+        Shop shop = shopMapper.selectOne(
+                Wrappers.<Shop>lambdaQuery()
+                        .select(Shop::getId)
+                        .eq(Shop::getUserId, user.getId()));
+
+        FarmerApplication latestApplication = farmerApplyMapper.selectOne(
+                Wrappers.<FarmerApplication>lambdaQuery()
+                        .select(FarmerApplication::getStatus)
+                        .eq(FarmerApplication::getUserId, user.getId())
+                        .orderByDesc(FarmerApplication::getApplyTime)
+                        .last("limit 1"));
+
+        return UserProfileRspVO.builder()
+                .id(user.getId())
+                .username(user.getUsername())
+                .nickname(user.getNickname())
+                .mobile(user.getMobile())
+                .avatar(user.getAvatar())
+                .userType(userTypeEnum == null ? "UNKNOWN" : userTypeEnum.name())
+                .shopId(shop == null ? null : shop.getId())
+                .applyStatus(latestApplication == null ? null : latestApplication.getStatus())
+                .createTime(user.getCreateTime())
+                .build();
+    }
+
+    /**
+     * 修改个人资料
+     */
+    @Override
+    public void updateProfile(UpdateProfileReqDTO dto) {
+        Long userId = StpUtil.getLoginIdAsLong();
+
+        User update = new User();
+        update.setId(userId);
+        boolean changed = false;
+
+        if (StringUtils.hasText(dto.getNickname())) {
+            update.setNickname(dto.getNickname());
+            changed = true;
+        }
+        if (dto.getAvatar() != null) {
+            update.setAvatar(dto.getAvatar());
+            changed = true;
+        }
+
+        if (!changed) {
+            return;
+        }
+        update.setUpdateTime(LocalDateTime.now());
+        userMapper.updateById(update);
+    }
+
+    /**
+     * 取当前登录用户，并校验账号存在且处于启用状态
+     * 换绑手机号、修改资料等敏感操作统一走这里，避免各处漏校验
+     *
+     * @return 当前登录用户
+     */
+    private User getCurrentEnabledUser() {
+        Long userId = StpUtil.getLoginIdAsLong();
+        User user = userMapper.selectById(userId);
+        if (Objects.isNull(user)) {
+            StpUtil.logout();
+            throw new BizException(ResultCodeEnum.USER_NOT_EXIST);
+        }
+        if (!UserStatusEnum.ENABLED.getCode().equals(user.getStatus())) {
+            StpUtil.logout();
+            throw new BizException(ResultCodeEnum.USER_STATUS_DISABLED);
+        }
+        return user;
+    }
+
+    /**
+     * 校验并累加「当日换绑手机号次数」，超限直接拒绝
+     *
+     * @param userId 用户 ID
+     */
+    private void checkChangeMobileDailyLimit(Long userId) {
+        LocalDateTime now = LocalDateTime.now();
+        long secondsUntilMidnight = Math.max(Duration.between(
+                now, now.toLocalDate().plusDays(1).atStartOfDay()).getSeconds(), 1L);
+        String limitKey = CHANGE_MOBILE_DAILY_LIMIT_KEY_PREFIX + userId + ":" + LocalDate.now();
+
+        Long count = stringRedisTemplate.execute(checkAndIncrementDailyLimitScript,
+                Collections.singletonList(limitKey),
+                String.valueOf(CHANGE_MOBILE_DAILY_LIMIT),
+                String.valueOf(secondsUntilMidnight));
+
+        // fail-closed：拿不到计数就拒绝，否则限流等于没有
+        if (count == null) {
+            log.error("换绑手机号次数计数失败, userId={}", userId);
+            throw new BizException(ResultCodeEnum.SYSTEM_ERROR);
+        }
+        if (Long.valueOf(-1L).equals(count)) {
+            log.warn("换绑手机号次数已达上限, userId={}", userId);
+            throw new BizException(ResultCodeEnum.MOBILE_CHANGE_TOO_FREQUENT);
+        }
+    }
+
+    /**
+     * 通用发送验证码入口：只允许 注册 / 登录 两种场景
+     * 换绑场景必须走 /user/mobile/** 专用接口——那里才校验登录态与号码归属
+     *
+     * @param mobile   手机号
+     * @param typeCode 验证码类型码
+     */
+    @Override
+    public void sendVerifyCodeForScene(String mobile, Integer typeCode) {
+        VerifyCodeTypeEnum type = VerifyCodeTypeEnum.getByCode(typeCode);
+        if (type == null) {
+            throw new BizException(ResultCodeEnum.VERIFY_CODE_TYPE_ERROR);
+        }
+        if (type == VerifyCodeTypeEnum.CHANGE_MOBILE_OLD || type == VerifyCodeTypeEnum.CHANGE_MOBILE_NEW) {
+            throw new BizException(ResultCodeEnum.VERIFY_CODE_TYPE_ERROR);
+        }
+        if (!StringUtils.hasText(mobile) || !mobile.matches(MOBILE_REGEX)) {
+            throw new BizException(ResultCodeEnum.PARAM_NOT_VALID);
+        }
+        sendVerifyCode(mobile, type);
+    }
+
+    /**
+     * 给旧手机号发送验证码
+     */
+    @Override
+    public void sendVerifyCodeToOldMobile() {
+        User user = getCurrentEnabledUser();
+        if (!StringUtils.hasText(user.getMobile())) {
+            throw new BizException(ResultCodeEnum.USER_MOBILE_NOT_REGISTERED);
+        }
+        sendVerifyCode(user.getMobile(), VerifyCodeTypeEnum.CHANGE_MOBILE_OLD);
+    }
+
+    /**
+     * 校验旧手机号，通过返回换绑令牌
+     */
+    @Override
+    public String verifyOldMobile(String code) {
+        User user = getCurrentEnabledUser();
+        if (!StringUtils.hasText(user.getMobile())) {
+            throw new BizException(ResultCodeEnum.USER_MOBILE_NOT_REGISTERED);
+        }
+
+        // 1. 校验旧号验证码（一次性，purpose 写死为 CHANGE_MOBILE_OLD）
+        checkVerifyCode(code, user.getMobile(), VerifyCodeTypeEnum.CHANGE_MOBILE_OLD.getPurpose());
+
+        // 2. 生成换绑令牌，绑定当前用户，存 Redis 5 分钟；覆盖旧令牌，旧凭证立即失效
+        String token = UUID.randomUUID().toString().replace("-", "");
+        stringRedisTemplate.opsForValue().set(
+                CHANGE_MOBILE_TOKEN_PREFIX + user.getId(), token,
+                CHANGE_MOBILE_TOKEN_EXPIRE_MINUTES, TimeUnit.MINUTES);
+
+        log.info("换绑手机号-旧号校验通过, userId={}", user.getId());
+        return token;
+    }
+
+    /**
+     * 给新手机号发送验证码
+     */
+    @Override
+    public void sendVerifyCodeToNewMobile(String mobile) {
+        User current = getCurrentEnabledUser();
+
+        // 1. 格式校验：@RequestParam 走不了 @Valid，这里兜底
+        if (!StringUtils.hasText(mobile) || !mobile.matches(MOBILE_REGEX)) {
+            throw new BizException(ResultCodeEnum.PARAM_NOT_VALID);
+        }
+
+        // 2. 新号不能与当前号相同
+        if (mobile.equals(current.getMobile())) {
+            throw new BizException(ResultCodeEnum.USER_MOBILE_SAME);
+        }
+
+        // 3. 新号不能已被他人注册（@TableLogic 会自动排除已注销用户，与登录口径一致）
+        if (userMapper.selectCount(
+                Wrappers.<User>lambdaQuery().eq(User::getMobile, mobile)) > 0) {
+            throw new BizException(ResultCodeEnum.USER_MOBILE_EXISTS);
+        }
+
+        sendVerifyCode(mobile, VerifyCodeTypeEnum.CHANGE_MOBILE_NEW);
+    }
+
+    /**
+     * 执行换绑手机号
+     */
+    @Override
+    public void updateMobile(UpdateMobileReqDTO dto) {
+        User current = getCurrentEnabledUser();
+        Long userId = current.getId();
+        String tokenKey = CHANGE_MOBILE_TOKEN_PREFIX + userId;
+
+        // 1. 校验换绑令牌：必须先用旧手机号验证通过，防止跳过第一步直接改号
+        String cached = stringRedisTemplate.opsForValue().get(tokenKey);
+        if (cached == null || !cached.equals(dto.getToken())) {
+            throw new BizException(ResultCodeEnum.MOBILE_CHANGE_TOKEN_INVALID);
+        }
+
+        // 2. 新号不能与当前号相同
+        if (dto.getMobile().equals(current.getMobile())) {
+            throw new BizException(ResultCodeEnum.USER_MOBILE_SAME);
+        }
+
+        // 3. 先做次数限制、再校验验证码：否则达到上限时验证码已被消费，用户还得重新发码
+        checkChangeMobileDailyLimit(userId);
+
+        // 4. 校验新号验证码（一次性，校验通过即从 Redis 删除）
+        checkVerifyCode(dto.getCode(), dto.getMobile(), VerifyCodeTypeEnum.CHANGE_MOBILE_NEW.getPurpose());
+
+        // 5. 条件更新：仅当库里仍是旧号时才更新，防并发重复改绑
+        int rows;
+        try {
+            rows = userMapper.update(null, Wrappers.<User>lambdaUpdate()
+                    .set(User::getMobile, dto.getMobile())
+                    .set(User::getUpdateTime, LocalDateTime.now())
+                    .eq(User::getId, userId)
+                    .eq(User::getMobile, current.getMobile()));
+        } catch (DuplicateKeyException e) {
+            // 校验通过到落库之间被他人抢注，交给唯一索引兜底
+            throw new BizException(ResultCodeEnum.USER_MOBILE_EXISTS);
+        }
+        if (rows == 0) {
+            // 手机号已被其它请求改走，本次换绑凭证作废
+            throw new BizException(ResultCodeEnum.MOBILE_CHANGE_TOKEN_INVALID);
+        }
+
+        // 6. 一次性凭证用后即焚，并清掉旧号的登录失败计数
+        stringRedisTemplate.delete(tokenKey);
+        stringRedisTemplate.delete(LOGIN_FAIL_COUNT_KEY_PREFIX + current.getMobile());
+
+        // TODO 换绑成功后向旧手机号发送「号码已变更」通知短信（安全兜底，接入短信商后补）
+        log.info("换绑手机号成功, userId={}, old={}, new={}",
+                userId, maskMobile(current.getMobile()), maskMobile(dto.getMobile()));
+    }
+
+    /**
+     * 修改密码
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updatePassword(UpdatePasswordReqDTO dto) {
+        User current = getCurrentEnabledUser();
+
+        // 1. 校验两次输入的新密码是否一致
+        if (!dto.getNewPassword().equals(dto.getConfirmPassword())) {
+            throw new BizException(ResultCodeEnum.USER_CONFIRM_PASSWORD_ERROR);
+        }
+
+        // 2. 校验新密码不能和旧密码一样
+        if (dto.getNewPassword().equals(dto.getOldPassword())) {
+            throw new BizException(ResultCodeEnum.USER_PASSWORD_SAME);
+        }
+
+        // 3. 校验旧密码是否正确
+        if (!passwordEncoder.matches(dto.getOldPassword(), current.getPassword())) {
+            throw new BizException(ResultCodeEnum.USER_PASSWORD_ERROR);
+        }
+
+        // 4. 生成新密码的密文
+        String newEncoderPassword = passwordEncoder.encode(dto.getNewPassword());
+
+        int rows = userMapper.update(null, Wrappers.<User>lambdaUpdate()
+                    .set(User::getPassword, newEncoderPassword)
+                    .set(User::getUpdateTime, LocalDateTime.now())
+                    .eq(User::getId, current.getId()));
+
+        if (rows == 0) {
+            throw new BizException(ResultCodeEnum.USER_NOT_EXIST);
+        }
+    }
+
+    /**
+     * 发送验证码（重置密码）
+     */
+    @Override
+    public void sendResetPasswordCode(String mobile) {
+        if (!StringUtils.hasText(mobile) || !mobile.matches(MOBILE_REGEX)) {
+            throw new BizException(ResultCodeEnum.PARAM_NOT_VALID);
+        }
+        if (userMapper.selectCount(
+                Wrappers.<User>lambdaQuery().eq(User::getMobile, mobile)) == 0) {
+            throw new BizException(ResultCodeEnum.USER_MOBILE_NOT_REGISTERED);
+        }
+        sendVerifyCode(mobile, VerifyCodeTypeEnum.RESET_PASSWORD);
+    }
+
+    /**
+     * 校验重置密码的验证码
+     */
+    @Override
+    public String verifyResetPasswordCode(String mobile, String code) {
+        checkVerifyCode(code, mobile, VerifyCodeTypeEnum.RESET_PASSWORD.getPurpose());
+
+        String token = UUID.randomUUID().toString().replace("-", "");
+        stringRedisTemplate.opsForValue().set(
+                RESET_PASSWORD_TOKEN_PREFIX + mobile, token,
+                RESET_PASSWORD_TOKEN_EXPIRE_MINUTES, TimeUnit.MINUTES);
+        log.info("重置密码-验证码校验通过, mobile={}", maskMobile(mobile));
+        return token;
+    }
+
+    /**
+     * 执行重置密码
+     */
+    @Override
+    public void resetPassword(ResetPasswordReqDTO dto) {
+
+    }
 }

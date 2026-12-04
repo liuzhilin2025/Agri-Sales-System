@@ -1,0 +1,5 @@
+    // 状态值
+    private final Integer code;
+    // 状态描述
+    private final String description;
+}

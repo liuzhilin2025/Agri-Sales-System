@@ -1,0 +1,1 @@
+    private static final String CHANGE_MOBILE_TOKEN_PREFIX = "change_mobile_token:";

@@ -1,0 +1,7 @@
+public class UpdateMobileReqDTO {
+
+    /** 换绑令牌：由 /user/mobile/verify-old 下发，5 分钟内有效且仅可使用一次 */
+    @NotBlank(message = "换绑令牌不能为空")
+    private String token;
+
+    @NotBlank(message = "手机号不能为空")

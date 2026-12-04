@@ -919,6 +919,74 @@ public class DateConstants {
     public static final DateTimeFormatter DATE_FORMAT_Y_M = DateTimeFormatter.ofPattern("yyyy-MM");
 }
 
+===== agrimall-common/src/main/java/com/practice/agrimall/common/entity/Address.java =====
+package com.practice.agrimall.common.entity;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableLogic;
+import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/3
+ * @Version: v1.0.0
+ * @Description: 收货地址
+ **/
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@TableName("sys_address")
+public class Address {
+
+    @TableId(value = "id", type = IdType.AUTO)
+    private Long id;
+
+    private Long userId;
+
+    private String receiver;
+
+    private String mobile;
+
+    /**
+     * 省份
+     */
+    private String province;
+
+    /**
+     * 城市
+     */
+    private String city;
+
+    /**
+     * 区/县
+     */
+    private Boolean district;
+
+    /**
+     * 详细地址 (街道、门牌号等)
+     */
+    private String detail;
+
+    /**
+     * 是否默认地址 (1:是, 0:否)
+     */
+    private Integer isDefault;
+
+    private LocalDateTime createTime;
+
+    /**
+     * 是否删除（0:未删除 1:已删除）
+     */
+    @TableLogic
+    private Integer deleted;
+}
+
 ===== agrimall-common/src/main/java/com/practice/agrimall/common/entity/Category.java =====
 package com.practice.agrimall.common.entity;
 
@@ -975,6 +1043,65 @@ public class Category {
      * 状态（0:禁用 1:启用）
      */
     private Integer status;
+}
+
+===== agrimall-common/src/main/java/com/practice/agrimall/common/entity/FarmerApplication.java =====
+package com.practice.agrimall.common.entity;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/2
+ * @Version: v1.0.0
+ * @Description:
+ **/
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+@TableName("sys_farmerapply")
+public class FarmerApplication {
+
+    @TableId(value = "id", type = IdType.AUTO)
+    private Long id;
+
+    private Long userId;
+
+    private String realName;
+
+    private String idCard;
+
+    private String mobile;
+
+    private String region;
+
+    private String productScope;
+
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private List<String> materialUrls;
+
+    /**
+     * 审核状态（0待审 1通过 2驳回）
+     */
+    private Integer Status;
+
+    private String rejectReason;
+
+    private Long auditBy;
+
+    private LocalDateTime auditTime;
+
+    private LocalDateTime applyTime;
 }
 
 ===== agrimall-common/src/main/java/com/practice/agrimall/common/entity/Goods.java =====
@@ -1272,6 +1399,7 @@ public enum ResultCodeEnum implements BaseExceptionInterface {
     LOGIN_FAIL_TOO_MANY("20012", "密码错误次数过多，请 30 分钟后再试"),
     UNAUTHORIZED("20013", "未登录，请先登录"),
     USER_LOGIN_CREDENTIAL_ERROR("20014", "手机号或密码错误"),
+    USER_NOT_EXIST("20015", "用户不存在"),
 
     // 商品模块异常状态码
     GOODS_NOT_EXIST("30001", "商品不存在"),
@@ -1480,7 +1608,6 @@ import com.practice.agrimall.common.entity.Goods;
  **/
 public interface GoodsMapper extends BaseMapper<Goods> {
 
-
 }
 
 ===== agrimall-common/src/main/java/com/practice/agrimall/common/mapper/ShopMapper.java =====
@@ -1513,7 +1640,7 @@ import com.practice.agrimall.common.entity.User;
 public interface UserMapper extends BaseMapper<User> {
 }
 
-===== agrimall-common/src/main/java/com/practice/agrimall/common/model/PageReqVO.java =====
+===== agrimall-common/src/main/java/com/practice/agrimall/common/model/PageReqDTO.java =====
 package com.practice.agrimall.common.model;
 
 import jakarta.validation.constraints.Max;
@@ -1528,7 +1655,7 @@ import lombok.Data;
  * @Description: 分页基类
  **/
 @Data
-public class PageReqVO {
+public class PageReqDTO {
 
     @NotNull(message = "页码不能为空")
     @Min(value = 1, message = "页码最小为 1")
@@ -1538,6 +1665,9 @@ public class PageReqVO {
     @Min(value = 1, message = "每页条数最小为 1")
     @Max(value = 50, message = "每页最多 50 条")
     private Integer pageSize = 10;
+
+    public int safePageNum()  { return pageNum  == null || pageNum  < 1 ? 1  : pageNum; }
+    public int safePageSize() { return pageSize == null || pageSize < 1 ? 10 : Math.min(pageSize, 50); }
 }
 
 ===== agrimall-common/src/main/java/com/practice/agrimall/common/model/PageRspVO.java =====
@@ -1837,7 +1967,7 @@ public class GoodsController {
     private final GoodsService goodsService;
 
     /**
-     * 公开商品列表：上架 + 审核通过，无需登录
+     * 商城公开列表：所有人可见（含未登录），仅上架 + 审核通过
      */
     @GetMapping("/goods/list")
     @ApiOperationLog(description = "查询公开商品列表")
@@ -1846,7 +1976,7 @@ public class GoodsController {
     }
 
     /**
-     * 商品详情：按登录身份返回可见范围内的商品
+     * 商品详情：所有人可见，公开商品 + 自己店铺商品（任意状态）
      */
     @GetMapping("/goods/{goodsId}")
     @ApiOperationLog(description = "查询商品详情")
@@ -1855,21 +1985,21 @@ public class GoodsController {
     }
 
     /**
-     * 商家后台商品列表：农户看公开商品 + 自己店铺商品，管理员看全部
+     * 我的商品管理：仅农户，只看自己店铺的商品（含下架/待审），其他身份 403
      */
     @GetMapping("/seller/goods/list")
     @SaCheckLogin
-    @ApiOperationLog(description = "查询商家后台商品列表")
+    @ApiOperationLog(description = "查询我的商品列表")
     public Result<PageRspVO<FindGoodsListRspVO>> sellerList(@Valid FindGoodsListReqDTO reqDTO) {
         return Result.success(goodsService.findSellerGoodsList(reqDTO));
     }
 
     /**
-     * 管理端商品列表：仅管理员可见全部商品
+     * 平台商品管理：仅管理员，全部商品，其他身份 403
      */
     @GetMapping("/admin/goods/list")
     @SaCheckLogin
-    @ApiOperationLog(description = "查询管理端商品列表")
+    @ApiOperationLog(description = "查询平台商品列表")
     public Result<PageRspVO<FindGoodsListRspVO>> adminList(@Valid FindGoodsListReqDTO reqDTO) {
         return Result.success(goodsService.findAdminGoodsList(reqDTO));
     }
@@ -2040,7 +2170,7 @@ import java.math.BigDecimal;
  **/
 @EqualsAndHashCode(callSuper = true)
 @Data
-public class FindGoodsListReqDTO extends PageReqVO {
+public class FindGoodsListReqDTO extends PageReqDTO {
 
     /**
      * 分类 ID，可选
@@ -2235,22 +2365,22 @@ import com.practice.agrimall.model.vo.FindGoodsListRspVO;
 public interface GoodsService {
 
     /**
-     * 查询公开商品列表（上架 + 审核通过），无需登录
+     * 商城公开商品列表：仅上架 + 审核通过，所有人可见
      */
     PageRspVO<FindGoodsListRspVO> findGoodsList(FindGoodsListReqDTO reqDTO);
 
     /**
-     * 查询商家后台商品列表：农户看公开商品 + 自己店铺商品，管理员看全部
+     * 我的商品列表：仅农户，只看自己店铺的商品（含下架/待审）
      */
     PageRspVO<FindGoodsListRspVO> findSellerGoodsList(FindGoodsListReqDTO reqDTO);
 
     /**
-     * 查询管理端商品列表：仅管理员可见全部商品
+     * 平台商品列表：仅管理员，全部商品
      */
     PageRspVO<FindGoodsListRspVO> findAdminGoodsList(FindGoodsListReqDTO reqDTO);
 
     /**
-     * 查询商品详情（按登录身份返回可见范围内的商品）
+     * 商品详情：公开商品 + 自己店铺的商品（任意状态）
      *
      * @param goodsId 商品ID
      */
@@ -2303,56 +2433,47 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class GoodsServiceImpl implements GoodsService {
 
+    /** 列表数据范围：PUBLIC=商城公开，MINE=我的商品，ALL=平台全部 */
+    private enum ListScope { PUBLIC, MINE, ALL }
+
     private final GoodsMapper goodsMapper;
     private final ShopMapper shopMapper;
     private final UserMapper userMapper;
 
     @Override
     public PageRspVO<FindGoodsListRspVO> findGoodsList(FindGoodsListReqDTO reqDTO) {
-        // 公开接口：以未登录视角查询，只查上架 + 审核通过
-        return queryGoodsList(reqDTO, null);
+        return queryGoodsList(reqDTO, ListScope.PUBLIC);
     }
 
     @Override
     public PageRspVO<FindGoodsListRspVO> findSellerGoodsList(FindGoodsListReqDTO reqDTO) {
         Long loginUserId = StpUtil.getLoginIdAsLong();
-        checkManagePermission(loginUserId, false);
-        return queryGoodsList(reqDTO, loginUserId);
+        checkManagePermission(loginUserId, UserTypesEnum.FARMER);
+        return queryGoodsList(reqDTO, ListScope.MINE);
     }
 
     @Override
     public PageRspVO<FindGoodsListRspVO> findAdminGoodsList(FindGoodsListReqDTO reqDTO) {
         Long loginUserId = StpUtil.getLoginIdAsLong();
-        checkManagePermission(loginUserId, true);
-        return queryGoodsList(reqDTO, loginUserId);
+        checkManagePermission(loginUserId, UserTypesEnum.ADMIN);
+        return queryGoodsList(reqDTO, ListScope.ALL);
     }
 
     /**
-     * 后台列表权限校验
-     *
-     * @param adminOnly true=仅管理员；false=农户或管理员
+     * 后台接口身份校验：仅允许指定身份访问，否则 403
      */
-    private void checkManagePermission(Long loginUserId, boolean adminOnly) {
+    private void checkManagePermission(Long loginUserId, UserTypesEnum expected) {
         User user = userMapper.selectById(loginUserId);
-        Integer userType = user == null ? null : user.getUserType();
-
-        if (userType == null) {
-            throw new BizException(ResultCodeEnum.FORBIDDEN);
-        }
-        if (adminOnly && !userType.equals(UserTypesEnum.ADMIN.getCode())) {
-            throw new BizException(ResultCodeEnum.FORBIDDEN);
-        }
-        if (!adminOnly && !userType.equals(UserTypesEnum.FARMER.getCode()) && !userType.equals(UserTypesEnum.ADMIN.getCode())) {
+        UserTypesEnum userType = user == null ? null : UserTypesEnum.getByCode(user.getUserType());
+        if (userType != expected) {
             throw new BizException(ResultCodeEnum.FORBIDDEN);
         }
     }
 
     /**
-     * 商品列表查询，公开接口与后台接口共用
-     *
-     * @param loginUserId 当前登录用户ID，null 表示未登录（只看公开商品）
+     * 商品列表查询，三条列表路径共用，但数据范围由 scope 显式指定
      */
-    private PageRspVO<FindGoodsListRspVO> queryGoodsList(FindGoodsListReqDTO reqDTO, Long loginUserId) {
+    private PageRspVO<FindGoodsListRspVO> queryGoodsList(FindGoodsListReqDTO reqDTO, ListScope scope) {
         validatePriceRange(reqDTO);
 
         String keyword = StringUtils.hasText(reqDTO.getKeyword()) ? reqDTO.getKeyword().trim() : null;
@@ -2361,27 +2482,63 @@ public class GoodsServiceImpl implements GoodsService {
         GoodsSortEnum sortEnum = GoodsSortEnum.getByCode(reqDTO.getSort());
 
         LambdaQueryWrapper<Goods> wq = Wrappers.<Goods>lambdaQuery()
+                // 列表只查需要的列，detail 等大字段不加载
+                // 新增列表字段时，必须同步在这里补上，否则 VO 会立刻拿到 null
+                .select(
+                        Goods::getId,
+                        Goods::getGoodsName,
+                        Goods::getSubtitle,
+                        Goods::getCover,
+                        Goods::getPrice,
+                        Goods::getOriginPrice,
+                        Goods::getOrigin,
+                        Goods::getUnit,
+                        Goods::getSales,
+                        Goods::getStock,
+                        Goods::getCategoryId,
+                        Goods::getShopId,
+                        Goods::getStatus,
+                        Goods::getAuditStatus,
+                        Goods::getCreateTime
+                )
                 // 可选筛选
                 .eq(reqDTO.getCategoryId() != null, Goods::getCategoryId, reqDTO.getCategoryId())
                 .eq(reqDTO.getShopId() != null, Goods::getShopId, reqDTO.getShopId())
 
                 // keyword：商品名 OR 副标题
+                // 转义 + ESCAPE '!' 必须成对出现，否则 % 和 _ 会被当成通配符打穿查询
                 .and(StringUtils.hasText(keyword), w -> w
-                        .like(Goods::getGoodsName, keyword)
+                        .apply("goods_name LIKE CONCAT('%', {0}, '%') ESCAPE '!'", escapeLike(keyword))
                         .or()
-                        .like(Goods::getSubtitle, keyword))
+                        .apply("subtitle LIKE CONCAT('%', {0}, '%') ESCAPE '!'", escapeLike(keyword)))
 
-                .like(StringUtils.hasText(origin), Goods::getOrigin, origin)
+                .apply(StringUtils.hasText(origin),
+                        "origin LIKE CONCAT('%', {0}, '%') ESCAPE '!'", escapeLike(origin))
                 .ge(reqDTO.getMinPrice() != null, Goods::getPrice, reqDTO.getMinPrice())
                 .le(reqDTO.getMaxPrice() != null, Goods::getPrice, reqDTO.getMaxPrice());
 
-        // 数据范围：管理员看全部；农户看公开 + 自己店铺；未登录/消费者只看公开
-        applyDataScope(wq, loginUserId);
+        switch (scope) {
+            case PUBLIC -> wq.eq(Goods::getStatus, GoodsStatusEnum.ON_SALE.getCode())
+                            .eq(Goods::getAuditStatus, AuditStatusEnum.APPROVED.getCode());
+
+            case ALL -> { /* 管理员不加条件，看全部 */ }
+
+            case MINE -> {
+                List<Long> shopIds = currentShopIds(StpUtil.getLoginIdAsLong());
+                if (shopIds.isEmpty()) {
+                    // 没有店铺必须返回空页，不能跳过条件——
+                    // 跳过条件 = 返回全站商品，这是最容易出的越权 bug
+                    return PageRspVO.of(new Page<FindGoodsListRspVO>(
+                            reqDTO.safePageNum(), reqDTO.safePageSize()));
+                }
+                wq.in(Goods::getShopId, shopIds);
+            }
+        }
 
         sortEnum.apply(wq);
 
         Page<Goods> page = goodsMapper.selectPage(
-                new Page<>(reqDTO.getPageNum(), reqDTO.getPageSize()), wq);
+                new Page<>(reqDTO.safePageNum(), reqDTO.safePageSize()), wq);
 
         IPage<FindGoodsListRspVO> voPage = page.convert(this::toVO);
         fillShopName(voPage.getRecords());
@@ -2390,16 +2547,40 @@ public class GoodsServiceImpl implements GoodsService {
     }
 
     /**
-     * 拼接数据可见范围：
-     * 管理员     -> 不加状态限制（全部）
-     * 农户       -> (上架 AND 审核通过) OR (自己店铺的商品，任意状态)
-     * 其他/未登录 -> 仅 (上架 AND 审核通过)
+     * LIKE 转义：用 ! 作转义字符，避免反斜杠在 Java 字符串和 SQL 里的双重转义。
+     * 顺序不能变：先转义转义字符本身，再转义 % 和 _。
+     * 必须配合 SQL 中的 ESCAPE '!' 使用，单独转义不起作用。
      */
-    private void applyDataScope(LambdaQueryWrapper<Goods> wq, Long loginUserId) {
-        User user = loginUserId == null ? null : userMapper.selectById(loginUserId);
-        Integer userType = user == null ? null : user.getUserType();
+    private static String escapeLike(String value) {
+        if (value == null) {
+            return null;
+        }
+        return value.replace("!", "!!")
+                    .replace("%", "!%")
+                    .replace("_", "!_");
+    }
 
-        if (userType != null && userType.equals(UserTypesEnum.ADMIN.getCode())) {
+    private List<Long> currentShopIds(Long userId) {
+        return shopMapper.selectList(
+                Wrappers.<Shop>lambdaQuery()
+                        .select(Shop::getId)
+                        .eq(Shop::getUserId, userId))
+                .stream()
+                .map(Shop::getId)
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    /**
+     * 详情可见范围：只给详情接口使用，不要挂到任何列表接口。
+     * 管理员 -> 全部；农户 -> 公开 OR 自己店铺（任意状态）；其他/未登录 -> 仅公开。
+     * 列表需要单一范围，详情需要并集，两者语义不同，故与方法分离。
+     */
+    private void applyDetailScope(LambdaQueryWrapper<Goods> wq, Long loginUserId) {
+        User user = loginUserId == null ? null : userMapper.selectById(loginUserId);
+        UserTypesEnum userType = user == null ? null : UserTypesEnum.getByCode(user.getUserType());
+
+        if (userType == UserTypesEnum.ADMIN) {
             return;
         }
 
@@ -2408,16 +2589,8 @@ public class GoodsServiceImpl implements GoodsService {
             scope.eq(Goods::getStatus, GoodsStatusEnum.ON_SALE.getCode())
                  .eq(Goods::getAuditStatus, AuditStatusEnum.APPROVED.getCode());
 
-            if (userType != null && userType.equals(UserTypesEnum.FARMER.getCode())) {
-                List<Long> shopIds = shopMapper.selectList(
-                        Wrappers.<Shop>lambdaQuery()
-                                .select(Shop::getId)
-                                .eq(Shop::getUserId, loginUserId))
-                        .stream()
-                        .map(Shop::getId)
-                        .filter(Objects::nonNull)
-                        .toList();
-
+            if (userType == UserTypesEnum.FARMER) {
+                List<Long> shopIds = currentShopIds(loginUserId);
                 if (!shopIds.isEmpty()) {
                     // 嵌套 wrapper 内部的 or，保证括号分组正确
                     scope.or().in(Goods::getShopId, shopIds);
@@ -2494,7 +2667,7 @@ public class GoodsServiceImpl implements GoodsService {
 
         LambdaQueryWrapper<Goods> wq = Wrappers.<Goods>lambdaQuery()
                 .eq(Goods::getId, goodsId);
-        applyDataScope(wq, loginUserId);
+        applyDetailScope(wq, loginUserId);
 
         Goods goods = goodsMapper.selectOne(wq);
 
@@ -2784,20 +2957,15 @@ public class TestController {
 ===== agrimall-user/src/main/java/com/practice/agrimall/user/controller/UserController.java =====
 package com.practice.agrimall.user.controller;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
 import com.practice.agrimall.common.aspect.ApiOperationLog;
 import com.practice.agrimall.common.utils.Result;
-import com.practice.agrimall.user.model.LoginUserReqVO;
-import com.practice.agrimall.user.model.LoginUserRspVO;
-import com.practice.agrimall.user.model.RegisterUserReqVO;
-import com.practice.agrimall.user.model.SendVerifyCodeReqVO;
+import com.practice.agrimall.user.model.*;
 import com.practice.agrimall.user.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 /**
  * @Author: 沃淇淋
@@ -2845,6 +3013,16 @@ public class UserController {
     public Result<Void> logout() {
         userService.logout();
         return Result.success();
+    }
+
+    /**
+     * 查看个人资料
+     */
+    @GetMapping("/profile")
+    @SaCheckLogin
+    @ApiOperationLog(description = "查看个人资料")
+    public Result<UserProfileRspVO> getProfile() {
+        return Result.success(userService.getProfile());
     }
 }
 
@@ -3141,6 +3319,47 @@ public class SendVerifyCodeReqVO {
     private Integer type;
 }
 
+===== agrimall-user/src/main/java/com/practice/agrimall/user/model/UserProfileRspVO.java =====
+package com.practice.agrimall.user.model;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+/**
+ * @Author: 沃淇淋
+ * @Date: 2026/12/3
+ * @Version: v1.0.0
+ * @Description: 查看个人资料出参
+ **/
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class UserProfileRspVO {
+
+    private Long id;
+
+    private String username;
+
+    private String nickname;
+
+    private String password;
+
+    private String mobile;
+
+    private String avatar;
+
+    private Integer userType;
+
+    private Integer status;
+
+    private LocalDateTime createTime;
+}
+
 ===== agrimall-user/src/main/java/com/practice/agrimall/user/service/Impl/UserServiceImpl.java =====
 package com.practice.agrimall.user.service.Impl;
 
@@ -3157,17 +3376,13 @@ import com.practice.agrimall.user.enums.LoginTypeEnum;
 import com.practice.agrimall.user.enums.UserStatusEnum;
 import com.practice.agrimall.common.enums.UserTypesEnum;
 import com.practice.agrimall.user.enums.VerifyCodeTypeEnum;
-import com.practice.agrimall.user.model.LoginUserReqVO;
-import com.practice.agrimall.user.model.LoginUserRspVO;
-import com.practice.agrimall.user.model.RegisterUserReqVO;
-import com.practice.agrimall.user.model.SendVerifyCodeReqVO;
+import com.practice.agrimall.user.model.*;
 import com.practice.agrimall.user.service.UserService;
 import com.practice.agrimall.user.utils.NicknameUtil;
 import com.practice.agrimall.user.utils.UsernameUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -3198,7 +3413,7 @@ public class UserServiceImpl implements UserService {
     private final PasswordEncoder passwordEncoder;
     private final Executor bizExecutor;
     private final StringRedisTemplate stringRedisTemplate;
-    private final RedisTemplate<String, Object> redisTemplate;
+
     /**
      * 验证码校验 Lua 脚本
      */
@@ -3597,15 +3812,41 @@ public class UserServiceImpl implements UserService {
         return mobile.substring(0, 3) + "****" + mobile.substring(7);
     }
 
+    /**
+     * 查看个人资料
+     */
+    @Override
+    public UserProfileRspVO getProfile() {
+        Long userId = StpUtil.getLoginIdAsLong();
+        User user = userMapper.selectById(userId);
+
+        if (Objects.isNull(user)) {
+            StpUtil.logout();
+            throw new BizException(ResultCodeEnum.USER_NOT_EXIST);
+        }
+
+        if(!UserStatusEnum.ENABLED.getCode().equals(user.getStatus())) {
+            StpUtil.logout();
+            throw new BizException(ResultCodeEnum.USER_STATUS_DISABLED);
+        }
+
+        return UserProfileRspVO.builder()
+                .id(user.getId())
+                .username(user.getUsername())
+                .nickname(user.getNickname())
+                .mobile(user.getMobile())
+                .avatar(user.getAvatar())
+                .userType(user.getUserType())
+                .status(user.getStatus())
+                .createTime(user.getCreateTime())
+                .build();
+    }
 }
 
 ===== agrimall-user/src/main/java/com/practice/agrimall/user/service/UserService.java =====
 package com.practice.agrimall.user.service;
 
-import com.practice.agrimall.user.model.LoginUserReqVO;
-import com.practice.agrimall.user.model.LoginUserRspVO;
-import com.practice.agrimall.user.model.RegisterUserReqVO;
-import com.practice.agrimall.user.model.SendVerifyCodeReqVO;
+import com.practice.agrimall.user.model.*;
 
 /**
  * @Author: 沃淇淋
@@ -3637,6 +3878,11 @@ public interface UserService {
      * 退出登录
      */
     void logout();
+
+    /**
+     * 查看个人资料
+     */
+    UserProfileRspVO getProfile();
 }
 
 ===== agrimall-user/src/main/java/com/practice/agrimall/user/utils/NicknameUtil.java =====

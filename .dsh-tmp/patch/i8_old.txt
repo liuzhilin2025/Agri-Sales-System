@@ -1,0 +1,5 @@
+        // 3. 校验新号验证码（一次性，校验通过即从 Redis 删除）
+        checkVerifyCode(dto.getCode(), dto.getMobile(), VerifyCodeTypeEnum.CHANGE_MOBILE_NEW.getPurpose());
+
+        // 4. 每日换绑次数限制，防止账号被反复倒手
+        checkChangeMobileDailyLimit(userId);

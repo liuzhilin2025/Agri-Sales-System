@@ -45,7 +45,7 @@ public class FarmerApplication {
     /**
      * 审核状态（0待审 1通过 2驳回）
      */
-    private Integer Status;
+    private Integer status;
 
     private String rejectReason;
 

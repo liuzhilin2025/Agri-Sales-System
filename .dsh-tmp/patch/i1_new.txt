@@ -1,0 +1,3 @@
+    private static final String CHANGE_MOBILE_TOKEN_PREFIX = "change_mobile_token:";
+    // Redis 中换绑手机号次数的 Key 前缀（按 用户 + 日期 计数）
+    private static final String CHANGE_MOBILE_DAILY_LIMIT_KEY_PREFIX = "change_mobile_daily:";

@@ -1,0 +1,18 @@
+    /**
+     * 校验旧手机号，通过返回换绑令牌
+     */
+    @Override
+    public String verifyOldMobile(String code) {
+        Long userId = StpUtil.getLoginIdAsLong();
+        User user = userMapper.selectById(userId);
+
+        // 1. 校验旧号验证码（一次性，purpose 写死为 CHANGE_MOBILE_OLD）
+        checkVerifyCode(code, user.getMobile(), VerifyCodeTypeEnum.CHANGE_MOBILE_OLD.getPurpose());
+
+        // 2. 生成换绑令牌，绑定当前用户，存 Redis 5 分钟
+        String token = UUID.randomUUID().toString().replace("-", "");
+        stringRedisTemplate.opsForValue().set(
+                CHANGE_MOBILE_TOKEN_PREFIX + userId, token, 5, TimeUnit.MINUTES);
+
+        return token;
+    }

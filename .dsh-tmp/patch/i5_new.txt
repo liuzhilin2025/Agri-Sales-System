@@ -1,0 +1,25 @@
+    /**
+     * 给新手机号发送验证码
+     */
+    @Override
+    public void sendVerifyCodeToNewMobile(String mobile) {
+        User current = getCurrentEnabledUser();
+
+        // 1. 格式校验：@RequestParam 走不了 @Valid，这里兜底
+        if (!StringUtils.hasText(mobile) || !mobile.matches(MOBILE_REGEX)) {
+            throw new BizException(ResultCodeEnum.PARAM_NOT_VALID);
+        }
+
+        // 2. 新号不能与当前号相同
+        if (mobile.equals(current.getMobile())) {
+            throw new BizException(ResultCodeEnum.USER_MOBILE_SAME);
+        }
+
+        // 3. 新号不能已被他人注册（@TableLogic 会自动排除已注销用户，与登录口径一致）
+        if (userMapper.selectCount(
+                Wrappers.<User>lambdaQuery().eq(User::getMobile, mobile)) > 0) {
+            throw new BizException(ResultCodeEnum.USER_MOBILE_EXISTS);
+        }
+
+        sendVerifyCode(mobile, VerifyCodeTypeEnum.CHANGE_MOBILE_NEW);
+    }

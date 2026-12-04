@@ -1,0 +1,2 @@
+    // 验证码长度
+    private static final int VERIFY_CODE_LENGTH = 6;
