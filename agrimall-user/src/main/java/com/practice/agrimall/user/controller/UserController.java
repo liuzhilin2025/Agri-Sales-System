@@ -3,12 +3,16 @@ package com.practice.agrimall.user.controller;
 import cn.dev33.satoken.annotation.SaCheckLogin;
 import com.practice.agrimall.common.aspect.ApiOperationLog;
 import com.practice.agrimall.common.utils.Result;
-import com.practice.agrimall.user.model.*;
+import com.practice.agrimall.user.model.dto.*;
+import com.practice.agrimall.user.model.vo.*;
+import com.practice.agrimall.user.service.AddressService;
 import com.practice.agrimall.user.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 /**
  * @Author: 沃淇淋
@@ -23,6 +27,7 @@ import org.springframework.web.bind.annotation.*;
 public class UserController {
 
     private final UserService userService;
+    private final AddressService addressService;
 
 
     @PostMapping("/register")
@@ -153,5 +158,53 @@ public class UserController {
     @ApiOperationLog(description = "校验重置密码的验证码")
     public Result<String> verifyResetPasswordCode(@RequestParam String mobile, @RequestParam String code) {
         return Result.success(userService.verifyResetPasswordCode(mobile, code));
+    }
+
+    /**
+     * 重置密码
+     */
+    @PostMapping("/password/reset")
+    @ApiOperationLog(description = "重置密码")
+    public Result<Void> resetPassword(@Valid @RequestBody ResetPasswordReqDTO dto) {
+        userService.resetPassword(dto);
+        return Result.success();
+    }
+
+    @GetMapping("/address/list")
+    @SaCheckLogin
+    @ApiOperationLog(description = "查询收货地址列表")
+    public Result<List<AddressRspVO>> getAddressList() {
+        return Result.success(addressService.listAddresses());
+    }
+
+    @PostMapping("/address/add")
+    @SaCheckLogin
+    @ApiOperationLog(description = "添加收货地址")
+    public Result<AddressRspVO> addAddress(@Valid @RequestBody AddressReqDTO dto) {
+        return Result.success(addressService.addAddress(dto));
+    }
+
+    @PutMapping("/address/{id}")
+    @SaCheckLogin
+    @ApiOperationLog(description = "修改收货地址")
+    public Result<Void> updateAddress(@PathVariable Long id, @Valid @RequestBody AddressReqDTO dto) {
+        addressService.updateAddress(id, dto);
+        return Result.success();
+    }
+
+    @DeleteMapping("/address/{id}")
+    @SaCheckLogin
+    @ApiOperationLog(description = "删除收货地址")
+    public Result<Void> deleteAddress(@PathVariable Long id) {
+        addressService.deleteAddress(id);
+        return Result.success();
+    }
+
+    @PutMapping("/address/default")
+    @SaCheckLogin
+    @ApiOperationLog(description = "设置默认收货地址")
+    public Result<Void> setDefaultAddress(@RequestParam Long id) {
+        addressService.setDefaultAddress(id);
+        return Result.success();
     }
 }

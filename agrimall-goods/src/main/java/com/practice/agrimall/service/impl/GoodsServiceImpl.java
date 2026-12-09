@@ -9,13 +9,13 @@ import com.practice.agrimall.common.entity.Goods;
 import com.practice.agrimall.common.entity.Shop;
 import com.practice.agrimall.common.entity.User;
 import com.practice.agrimall.common.enums.ResultCodeEnum;
-import com.practice.agrimall.common.enums.UserTypesEnum;
+import com.practice.agrimall.common.enums.UserTypeEnum;
 import com.practice.agrimall.common.exception.BizException;
 import com.practice.agrimall.common.mapper.GoodsMapper;
 import com.practice.agrimall.common.mapper.ShopMapper;
 import com.practice.agrimall.common.mapper.UserMapper;
 import com.practice.agrimall.common.model.PageRspVO;
-import com.practice.agrimall.enums.AuditStatusEnum;
+import com.practice.agrimall.common.enums.AuditStatusEnum;
 import com.practice.agrimall.enums.GoodsSortEnum;
 import com.practice.agrimall.enums.GoodsStatusEnum;
 import com.practice.agrimall.model.dto.FindGoodsListReqDTO;
@@ -58,23 +58,23 @@ public class GoodsServiceImpl implements GoodsService {
     @Override
     public PageRspVO<FindGoodsListRspVO> findSellerGoodsList(FindGoodsListReqDTO reqDTO) {
         Long loginUserId = StpUtil.getLoginIdAsLong();
-        checkManagePermission(loginUserId, UserTypesEnum.FARMER);
+        checkManagePermission(loginUserId, UserTypeEnum.FARMER);
         return queryGoodsList(reqDTO, ListScope.MINE);
     }
 
     @Override
     public PageRspVO<FindGoodsListRspVO> findAdminGoodsList(FindGoodsListReqDTO reqDTO) {
         Long loginUserId = StpUtil.getLoginIdAsLong();
-        checkManagePermission(loginUserId, UserTypesEnum.ADMIN);
+        checkManagePermission(loginUserId, UserTypeEnum.ADMIN);
         return queryGoodsList(reqDTO, ListScope.ALL);
     }
 
     /**
      * 后台接口身份校验：仅允许指定身份访问，否则 403
      */
-    private void checkManagePermission(Long loginUserId, UserTypesEnum expected) {
+    private void checkManagePermission(Long loginUserId, UserTypeEnum expected) {
         User user = userMapper.selectById(loginUserId);
-        UserTypesEnum userType = user == null ? null : UserTypesEnum.getByCode(user.getUserType());
+        UserTypeEnum userType = user == null ? null : UserTypeEnum.getByCode(user.getUserType());
         if (userType != expected) {
             throw new BizException(ResultCodeEnum.FORBIDDEN);
         }
@@ -188,9 +188,9 @@ public class GoodsServiceImpl implements GoodsService {
      */
     private void applyDetailScope(LambdaQueryWrapper<Goods> wq, Long loginUserId) {
         User user = loginUserId == null ? null : userMapper.selectById(loginUserId);
-        UserTypesEnum userType = user == null ? null : UserTypesEnum.getByCode(user.getUserType());
+        UserTypeEnum userType = user == null ? null : UserTypeEnum.getByCode(user.getUserType());
 
-        if (userType == UserTypesEnum.ADMIN) {
+        if (userType == UserTypeEnum.ADMIN) {
             return;
         }
 
@@ -199,7 +199,7 @@ public class GoodsServiceImpl implements GoodsService {
             scope.eq(Goods::getStatus, GoodsStatusEnum.ON_SALE.getCode())
                  .eq(Goods::getAuditStatus, AuditStatusEnum.APPROVED.getCode());
 
-            if (userType == UserTypesEnum.FARMER) {
+            if (userType == UserTypeEnum.FARMER) {
                 List<Long> shopIds = currentShopIds(loginUserId);
                 if (!shopIds.isEmpty()) {
                     // 嵌套 wrapper 内部的 or，保证括号分组正确

@@ -1,7 +1,14 @@
 package com.practice.agrimall.user.service;
 
 import com.practice.agrimall.user.enums.VerifyCodeTypeEnum;
-import com.practice.agrimall.user.model.*;
+import com.practice.agrimall.user.model.dto.ResetPasswordReqDTO;
+import com.practice.agrimall.user.model.dto.UpdateMobileReqDTO;
+import com.practice.agrimall.user.model.dto.UpdatePasswordReqDTO;
+import com.practice.agrimall.user.model.dto.UpdateProfileReqDTO;
+import com.practice.agrimall.user.model.vo.LoginUserReqVO;
+import com.practice.agrimall.user.model.vo.LoginUserRspVO;
+import com.practice.agrimall.user.model.vo.RegisterUserReqVO;
+import com.practice.agrimall.user.model.vo.UserProfileRspVO;
 
 /**
  * @Author: 沃淇淋

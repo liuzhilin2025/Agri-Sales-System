@@ -9,15 +9,22 @@ import com.practice.agrimall.common.entity.FarmerApplication;
 import com.practice.agrimall.common.entity.Shop;
 import com.practice.agrimall.common.entity.User;
 import com.practice.agrimall.common.enums.ResultCodeEnum;
+import com.practice.agrimall.common.enums.UserTypeEnum;
 import com.practice.agrimall.common.exception.BizException;
 import com.practice.agrimall.common.mapper.FarmerApplyMapper;
 import com.practice.agrimall.common.mapper.ShopMapper;
 import com.practice.agrimall.common.mapper.UserMapper;
 import com.practice.agrimall.user.enums.LoginTypeEnum;
 import com.practice.agrimall.user.enums.UserStatusEnum;
-import com.practice.agrimall.common.enums.UserTypesEnum;
 import com.practice.agrimall.user.enums.VerifyCodeTypeEnum;
-import com.practice.agrimall.user.model.*;
+import com.practice.agrimall.user.model.dto.ResetPasswordReqDTO;
+import com.practice.agrimall.user.model.dto.UpdateMobileReqDTO;
+import com.practice.agrimall.user.model.dto.UpdatePasswordReqDTO;
+import com.practice.agrimall.user.model.dto.UpdateProfileReqDTO;
+import com.practice.agrimall.user.model.vo.LoginUserReqVO;
+import com.practice.agrimall.user.model.vo.LoginUserRspVO;
+import com.practice.agrimall.user.model.vo.RegisterUserReqVO;
+import com.practice.agrimall.user.model.vo.UserProfileRspVO;
 import com.practice.agrimall.user.service.UserService;
 import com.practice.agrimall.user.utils.NicknameUtil;
 import com.practice.agrimall.user.utils.UsernameUtil;
@@ -128,8 +135,8 @@ public class UserServiceImpl implements UserService {
     public void registerUser(RegisterUserReqVO vo) {
         String mobile = vo.getMobile();
         String password = vo.getPassword();
-        UserTypesEnum type = UserTypesEnum.getByCode(vo.getUserType());
-        if (type == null || type == UserTypesEnum.ADMIN) {
+        UserTypeEnum type = UserTypeEnum.getByCode(vo.getUserType());
+        if (type == null || type == UserTypeEnum.ADMIN) {
             throw new BizException(ResultCodeEnum.USER_TYPE_INVALID);
         }
 
@@ -468,7 +475,7 @@ public class UserServiceImpl implements UserService {
     public UserProfileRspVO getProfile() {
         User user = getCurrentEnabledUser();
 
-        UserTypesEnum userTypeEnum = UserTypesEnum.getByCode(user.getUserType());
+        UserTypeEnum userTypeEnum = UserTypeEnum.getByCode(user.getUserType());
 
         Shop shop = shopMapper.selectOne(
                 Wrappers.<Shop>lambdaQuery()
@@ -775,6 +782,43 @@ public class UserServiceImpl implements UserService {
      */
     @Override
     public void resetPassword(ResetPasswordReqDTO dto) {
+        // 1. 两次密码一致
+        if (!dto.getPassword().equals(dto.getConfirmPassword())) {
+            throw new BizException(ResultCodeEnum.USER_CONFIRM_PASSWORD_ERROR);
+        }
 
+        // 2. 校验 token：按前端传的手机号查（不是从登录会话取）
+        String tokenKey = RESET_PASSWORD_TOKEN_PREFIX + dto.getMobile();
+        String cached = stringRedisTemplate.opsForValue().get(tokenKey);
+        if (cached == null || !cached.equals(dto.getToken())) {
+            throw new BizException(ResultCodeEnum.RESET_PASSWORD_TOKEN_INVALID);
+        }
+
+        // 3. 查用户（不要求登录，按手机号查）
+        User user = userMapper.selectOne(
+                Wrappers.<User>lambdaQuery().eq(User::getMobile, dto.getMobile()));
+        if (user == null) {
+            throw new BizException(ResultCodeEnum.USER_NOT_EXIST);
+        }
+        if (!UserStatusEnum.ENABLED.getCode().equals(user.getStatus())) {
+            throw new BizException(ResultCodeEnum.USER_STATUS_DISABLED);
+        }
+
+        // 4. 更新密码
+        int rows = userMapper.update(null, Wrappers.<User>lambdaUpdate()
+                .set(User::getPassword, passwordEncoder.encode(dto.getPassword()))
+                .set(User::getUpdateTime, LocalDateTime.now())
+                .eq(User::getId, user.getId()));
+        if (rows == 0) {
+            throw new BizException(ResultCodeEnum.USER_NOT_EXIST);
+        }
+
+        // 5. token 用后即删
+        stringRedisTemplate.delete(tokenKey);
+
+        // 6. 踢掉用户所有设备（密码都改了，旧会话不该继续有效）
+        StpUtil.kickout(user.getId());
+
+        log.info("重置密码成功, userId={}, mobile={}", user.getId(), maskMobile(dto.getMobile()));
     }
 }

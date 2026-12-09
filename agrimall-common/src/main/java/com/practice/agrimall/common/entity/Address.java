@@ -44,7 +44,7 @@ public class Address {
     /**
      * 区/县
      */
-    private Boolean district;
+    private String district;
 
     /**
      * 详细地址 (街道、门牌号等)

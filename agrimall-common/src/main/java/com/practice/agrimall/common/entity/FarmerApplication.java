@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -21,6 +22,7 @@ import java.util.List;
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
+@Builder
 @TableName("sys_farmerapply")
 public class FarmerApplication {
 
@@ -31,7 +33,7 @@ public class FarmerApplication {
 
     private String realName;
 
-    private String idCard;
+    private String idCardCipher;
 
     private String mobile;
 
@@ -54,4 +56,8 @@ public class FarmerApplication {
     private LocalDateTime auditTime;
 
     private LocalDateTime applyTime;
+
+    private String idCardHash;
+
+    private String idCardMask;
 }

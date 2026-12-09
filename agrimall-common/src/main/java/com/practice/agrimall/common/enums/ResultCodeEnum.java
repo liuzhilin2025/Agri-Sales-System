@@ -42,9 +42,22 @@ public enum ResultCodeEnum implements BaseExceptionInterface {
     USER_MOBILE_SAME("20017", "新手机号不能与当前手机号相同"),
     MOBILE_CHANGE_TOKEN_INVALID("20018", "换绑凭证已失效，请重新验证原手机号"),
     MOBILE_CHANGE_TOO_FREQUENT("20019", "手机号换绑过于频繁，请明天再试"),
+    RESET_PASSWORD_TOKEN_INVALID("20020", "重置密码凭证已失效，请重新验证手机号"),
+    ADDRESS_NOT_EXIST("30001", "收货地址不存在"),
+    ADDRESS_LIMIT_EXCEEDED("30002", "收货地址数量已达上限"),
+
+    // 农户入驻模块异常状态码
+    ALREADY_FARMER("40001", "您已是农户，无需重复申请"),
+    FARMER_APPLY_PENDING("40002", "您已有一条待审核申请，请耐心等待"),
+    FARMER_APPLY_DUPLICATE("40003", "该身份证已被使用，请勿重复申请"),
+    ID_CARD_INVALID("40004", "身份证号不合法"),
+    FARMER_APPLY_NOT_EXIST("40005", "入驻申请不存在"),
+    APPLY_ALREADY_HANDLED("40006", "该申请已被处理，请刷新后重试"),
+    REJECT_REASON_EMPTY("40007", "请输入驳回原因，以便农户了解具体问题"),
+
 
     // 商品模块异常状态码
-    GOODS_NOT_EXIST("30001", "商品不存在"),
+    GOODS_NOT_EXIST("50001", "商品不存在"),
     ;
 
     // 异常码
