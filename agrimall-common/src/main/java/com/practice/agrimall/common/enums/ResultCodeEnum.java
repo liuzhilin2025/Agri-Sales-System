@@ -58,6 +58,16 @@ public enum ResultCodeEnum implements BaseExceptionInterface {
 
     // 商品模块异常状态码
     GOODS_NOT_EXIST("50001", "商品不存在"),
+    GOODS_NOT_BELONG_TO_YOU("50002", "商品不存在或不属于你的店铺"),
+    GOODS_CATEGORY_INVALID("50003", "商品分类不存在或已禁用"),
+    SHOP_NOT_OPEN("50004", "店铺未营业，暂时无法操作商品"),
+    GOODS_NOT_APPROVED("50005", "商品未通过审核，不能上架"),
+    GOODS_STATUS_CONFLICT("50006", "商品状态已变更，请刷新后重试"),
+    GOODS_STOCK_EMPTY("50007", "库存为 0，不能上架"),
+    GOODS_ON_SALE_CANNOT_DELETE("50008", "请先下架商品再删除"),
+    GOODS_AUDIT_ALREADY_HANDLED("50009", "该商品已审核过，请刷新后重试"),
+    GOODS_AUDIT_REMARK_EMPTY("50010", "请填写驳回原因，以便农户修改"),
+    SHOP_NOT_EXIST("50011", "请先完成入驻并开通店铺"),
     ;
 
     // 异常码

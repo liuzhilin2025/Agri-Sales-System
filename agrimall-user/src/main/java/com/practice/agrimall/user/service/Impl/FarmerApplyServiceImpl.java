@@ -3,6 +3,7 @@ package com.practice.agrimall.user.service.Impl;
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.practice.agrimall.common.config.SaPermissionProvider;
 import com.practice.agrimall.common.entity.FarmerApplication;
 import com.practice.agrimall.common.entity.Shop;
 import com.practice.agrimall.common.entity.User;
@@ -32,19 +33,22 @@ import java.util.Objects;
 
 /**
  * @Author: 沃淇淋
- * @Date: 2026/12/7
- * @Version: v1.0.0
- * @Description:
- **/
+ * @Date: 2025/12/21 16:45
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class FarmerApplyServiceImpl implements FarmerApplyService {
-
-    private final FarmerApplyMapper farmerApplyMapper;
     private final UserMapper userMapper;
+    private final FarmerApplyMapper farmerApplyMapper;
     private final ShopMapper shopMapper;
+    private final SaPermissionProvider saPermissionProvider;
 
+
+    /**
+     * 农户提交申请
+     * @param dto
+     */
     @Override
     public void submitApply(FarmerApplyReqDTO dto) {
         Long userId = StpUtil.getLoginIdAsLong();
@@ -129,6 +133,10 @@ public class FarmerApplyServiceImpl implements FarmerApplyService {
                 .eq(FarmerApplication::getId, existing.getId()));
     }
 
+    /**
+     * 农户查看我的申请
+     * @return
+     */
     @Override
     public FarmerApplyRspVO getMyApply() {
         Long userId = StpUtil.getLoginIdAsLong();
@@ -192,26 +200,14 @@ public class FarmerApplyServiceImpl implements FarmerApplyService {
         return FarmerStatusRspVO.builder()
                 .userType(userTypeEnum == null ? "UNKNOWN" : userTypeEnum.name())
                 .applyStatus(Objects.isNull(apply) ? null : apply.getStatus())
-                .shopId(Objects.isNull(shop) ? null : shop.getUserId())
+                .shopId(Objects.isNull(shop) ? null : shop.getId())
                 .canPublish(canPublish)
                 .build();
     }
 
-    /**
-     * 校验当前登录用户是管理员，返回用户实体
-     */
-    private User getCurrentAdmin() {
-        Long userId = StpUtil.getLoginIdAsLong();
-        User user = userMapper.selectById(userId);
-        if (Objects.isNull(user) || !UserTypeEnum.ADMIN.getCode().equals(user.getUserType())) {
-            throw new BizException(ResultCodeEnum.FORBIDDEN);
-        }
-        return user;
-    }
 
     @Override
     public PageRspVO<FarmerApplyListRspVO> pageApply(AdminFarmerApplyListReqDTO dto) {
-        getCurrentAdmin();
 
         Page<FarmerApplication> page = farmerApplyMapper.selectPage(
                 new Page<>(dto.safePageNum(), dto.safePageSize()),
@@ -247,7 +243,6 @@ public class FarmerApplyServiceImpl implements FarmerApplyService {
 
     @Override
     public FarmerApplyRspVO getApplyDetail(Long id) {
-        getCurrentAdmin();
 
         FarmerApplication apply = farmerApplyMapper.selectById(id);
         if (Objects.isNull(apply)) {
@@ -260,7 +255,7 @@ public class FarmerApplyServiceImpl implements FarmerApplyService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void auditApply(Long id, AuditApplyReqDTO dto) {
-        User admin = getCurrentAdmin();
+        Long adminId = StpUtil.getLoginIdAsLong();
 
         // 驳回必须填理由
         boolean pass = Boolean.TRUE.equals(dto.getPass());
@@ -277,7 +272,7 @@ public class FarmerApplyServiceImpl implements FarmerApplyService {
         int rows = farmerApplyMapper.update(null, Wrappers.<FarmerApplication>lambdaUpdate()
                 .set(FarmerApplication::getStatus, targetStatus)
                 .set(FarmerApplication::getRejectReason, pass ? null : dto.getRejectReason())
-                .set(FarmerApplication::getAuditBy, admin.getId())
+                .set(FarmerApplication::getAuditBy, adminId)
                 .set(FarmerApplication::getAuditTime, now)
                 .eq(FarmerApplication::getId, id)
                 .eq(FarmerApplication::getStatus, AuditStatusEnum.PENDING.getCode()));
@@ -294,6 +289,9 @@ public class FarmerApplyServiceImpl implements FarmerApplyService {
         FarmerApplication apply = farmerApplyMapper.selectById(id);
 
         // 升级用户类型：带 user_type=0 条件，防止并发或异常数据下重复升级
+        // 同步写入 sys_user_role，否则该用户拿不到任何 farmer 权限
+        saPermissionProvider.grantRole(apply.getUserId(), "farmer");
+
         userMapper.update(null, Wrappers.<User>lambdaUpdate()
                 .set(User::getUserType, UserTypeEnum.FARMER.getCode())
                 .set(User::getUpdateTime, now)
@@ -314,6 +312,6 @@ public class FarmerApplyServiceImpl implements FarmerApplyService {
         }
 
         log.info("入驻申请审核通过, applyId={}, userId={}, adminId={}",
-                id, apply.getUserId(), admin.getId());
+                id, apply.getUserId(), adminId);
     }
 }

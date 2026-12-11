@@ -1,6 +1,7 @@
 package com.practice.agrimall.user.controller;
 
 import cn.dev33.satoken.annotation.SaCheckLogin;
+import cn.dev33.satoken.annotation.SaCheckRole;
 import com.practice.agrimall.common.aspect.ApiOperationLog;
 import com.practice.agrimall.common.utils.Result;
 import com.practice.agrimall.user.model.dto.AuditApplyReqDTO;

@@ -18,11 +18,22 @@ public class SaTokenConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        // 注册 Saoken 拦截器，打开注解式鉴权功能
-        registry.addInterceptor(new SaInterceptor(handle -> {
-            // 登出接口，需要登陆
-            SaRouter.match("/user/logout", r -> StpUtil.checkLogin());
-        })).addPathPatterns("/**")
-                .excludePathPatterns("/user/login", "/user/register", "/user/code/send");
+        // 注册 SaToken 拦截器，打开注解式鉴权功能
+        registry.addInterceptor(new SaInterceptor(handle ->
+                SaRouter.match("/**")
+                        .notMatch(
+                                // 登录注册
+                                "/user/login", "/user/register", "/user/code/send",
+                                // 忘记密码（必须匿名）
+                                "/user/password/code/send",
+                                "/user/password/code/verify",
+                                "/user/password/reset",
+                                // 公开浏览
+                                "/goods/list", "/goods/*", "/category/**", "/trace/**",
+                                // 调试接口，上线前删除 TestController
+                                "/test/**"
+                        )
+                        .check(r -> StpUtil.checkLogin())
+        )).addPathPatterns("/**");
     }
 }

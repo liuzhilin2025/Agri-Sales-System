@@ -5,28 +5,33 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.practice.agrimall.common.entity.Category;
 import com.practice.agrimall.common.entity.Goods;
 import com.practice.agrimall.common.entity.Shop;
-import com.practice.agrimall.common.entity.User;
 import com.practice.agrimall.common.enums.ResultCodeEnum;
-import com.practice.agrimall.common.enums.UserTypeEnum;
+import com.practice.agrimall.common.enums.ShopStatusEnum;
 import com.practice.agrimall.common.exception.BizException;
+import com.practice.agrimall.common.mapper.CategoryMapper;
 import com.practice.agrimall.common.mapper.GoodsMapper;
 import com.practice.agrimall.common.mapper.ShopMapper;
-import com.practice.agrimall.common.mapper.UserMapper;
 import com.practice.agrimall.common.model.PageRspVO;
 import com.practice.agrimall.common.enums.AuditStatusEnum;
+import com.practice.agrimall.enums.CategoryStatusEnum;
 import com.practice.agrimall.enums.GoodsSortEnum;
 import com.practice.agrimall.enums.GoodsStatusEnum;
 import com.practice.agrimall.model.dto.FindGoodsListReqDTO;
+import com.practice.agrimall.model.dto.GoodsSaveReqDTO;
 import com.practice.agrimall.model.vo.FindGoodsDetailRspVO;
 import com.practice.agrimall.model.vo.FindGoodsListRspVO;
+import com.practice.agrimall.service.CategoryService;
 import com.practice.agrimall.service.GoodsService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,7 +53,8 @@ public class GoodsServiceImpl implements GoodsService {
 
     private final GoodsMapper goodsMapper;
     private final ShopMapper shopMapper;
-    private final UserMapper userMapper;
+    private final CategoryMapper categoryMapper;
+    private final CategoryService categoryService;
 
     @Override
     public PageRspVO<FindGoodsListRspVO> findGoodsList(FindGoodsListReqDTO reqDTO) {
@@ -57,28 +63,14 @@ public class GoodsServiceImpl implements GoodsService {
 
     @Override
     public PageRspVO<FindGoodsListRspVO> findSellerGoodsList(FindGoodsListReqDTO reqDTO) {
-        Long loginUserId = StpUtil.getLoginIdAsLong();
-        checkManagePermission(loginUserId, UserTypeEnum.FARMER);
         return queryGoodsList(reqDTO, ListScope.MINE);
     }
 
     @Override
     public PageRspVO<FindGoodsListRspVO> findAdminGoodsList(FindGoodsListReqDTO reqDTO) {
-        Long loginUserId = StpUtil.getLoginIdAsLong();
-        checkManagePermission(loginUserId, UserTypeEnum.ADMIN);
         return queryGoodsList(reqDTO, ListScope.ALL);
     }
 
-    /**
-     * 后台接口身份校验：仅允许指定身份访问，否则 403
-     */
-    private void checkManagePermission(Long loginUserId, UserTypeEnum expected) {
-        User user = userMapper.selectById(loginUserId);
-        UserTypeEnum userType = user == null ? null : UserTypeEnum.getByCode(user.getUserType());
-        if (userType != expected) {
-            throw new BizException(ResultCodeEnum.FORBIDDEN);
-        }
-    }
 
     /**
      * 商品列表查询，三条列表路径共用，但数据范围由 scope 显式指定
@@ -112,7 +104,6 @@ public class GoodsServiceImpl implements GoodsService {
                         Goods::getCreateTime
                 )
                 // 可选筛选
-                .eq(reqDTO.getCategoryId() != null, Goods::getCategoryId, reqDTO.getCategoryId())
                 .eq(reqDTO.getShopId() != null, Goods::getShopId, reqDTO.getShopId())
 
                 // keyword：商品名 OR 副标题
@@ -126,6 +117,18 @@ public class GoodsServiceImpl implements GoodsService {
                         "origin LIKE CONCAT('%', {0}, '%') ESCAPE '!'", escapeLike(origin))
                 .ge(reqDTO.getMinPrice() != null, Goods::getPrice, reqDTO.getMinPrice())
                 .le(reqDTO.getMaxPrice() != null, Goods::getPrice, reqDTO.getMaxPrice());
+
+        // 分类筛选：点一级/二级分类要能查到其下所有子分类的商品
+        if (reqDTO.getCategoryId() != null) {
+            List<Long> categoryIds = categoryService.getSelfAndDescendantIds(reqDTO.getCategoryId());
+            if (categoryIds.isEmpty()) {
+                // 分类不存在或已禁用，直接返回空页，不能跳过条件（会造成全站商品泄露）
+                return PageRspVO.of(new Page<FindGoodsListRspVO>(
+                        reqDTO.safePageNum(), reqDTO.safePageSize()));
+            }
+            wq.in(Goods::getCategoryId, categoryIds);
+        }
+
 
         switch (scope) {
             case PUBLIC -> wq.eq(Goods::getStatus, GoodsStatusEnum.ON_SALE.getCode())
@@ -187,22 +190,20 @@ public class GoodsServiceImpl implements GoodsService {
      * 列表需要单一范围，详情需要并集，两者语义不同，故与方法分离。
      */
     private void applyDetailScope(LambdaQueryWrapper<Goods> wq, Long loginUserId) {
-        User user = loginUserId == null ? null : userMapper.selectById(loginUserId);
-        UserTypeEnum userType = user == null ? null : UserTypeEnum.getByCode(user.getUserType());
-
-        if (userType == UserTypeEnum.ADMIN) {
+        if (loginUserId != null && StpUtil.hasPermission("goods:admin:list")) {
             return;
         }
+
+        boolean isFarmer = loginUserId != null && StpUtil.hasRole("farmer");
 
         wq.and(scope -> {
             // 公开商品
             scope.eq(Goods::getStatus, GoodsStatusEnum.ON_SALE.getCode())
-                 .eq(Goods::getAuditStatus, AuditStatusEnum.APPROVED.getCode());
+                    .eq(Goods::getAuditStatus, AuditStatusEnum.APPROVED.getCode());
 
-            if (userType == UserTypeEnum.FARMER) {
+            if (isFarmer) {
                 List<Long> shopIds = currentShopIds(loginUserId);
                 if (!shopIds.isEmpty()) {
-                    // 嵌套 wrapper 内部的 or，保证括号分组正确
                     scope.or().in(Goods::getShopId, shopIds);
                 }
             }
@@ -313,5 +314,127 @@ public class GoodsServiceImpl implements GoodsService {
                 .shopName(shop == null || !StringUtils.hasText(shop.getShopName())
                         ? "未知店铺" : shop.getShopName())
                 .build();
+    }
+
+    /**
+     * 校验商品归属：当前用户必须是该商品所属店铺的店主
+     * 必须用 id + shopId 双条件查，不能「先查出来再比较」——那是越权漏洞的温床
+     */
+    private Goods requireOwnedGoods(Long goodsId) {
+        List<Long> shopIds = currentShopIds(StpUtil.getLoginIdAsLong());
+        if (shopIds.isEmpty()) {
+            throw new BizException(ResultCodeEnum.GOODS_NOT_BELONG_TO_YOU);
+        }
+        Goods goods = goodsMapper.selectOne(
+                Wrappers.<Goods>lambdaQuery()
+                        .eq(Goods::getId, goodsId)
+                        .in(Goods::getShopId, shopIds));
+        if (Objects.isNull(goods)) {
+            throw new BizException(ResultCodeEnum.GOODS_NOT_BELONG_TO_YOU);
+        }
+        return goods;
+    }
+
+    /**
+     * 取当前用户营业中的店铺
+     */
+    private Shop requireOpenShop(Long userId) {
+        Shop shop = shopMapper.selectOne(
+                Wrappers.<Shop>lambdaQuery()
+                        .eq(Shop::getUserId, userId)
+                        .last("limit 1"));
+
+        if (Objects.isNull(shop)) {
+            throw new BizException(ResultCodeEnum.SHOP_NOT_EXIST);
+        }
+
+        if (!ShopStatusEnum.OPEN.getCode().equals(shop.getStatus())) {
+            throw new BizException(ResultCodeEnum.SHOP_NOT_OPEN);
+        }
+        return shop;
+    }
+
+    /**
+     * 校验商品分类：必须存在、启用、且是三级分类
+     */
+    private void validateCategory(Long categoryId) {
+        Category category = categoryMapper.selectById(categoryId);
+        if (category == null || !CategoryStatusEnum.ENABLE.getCode().equals(category.getStatus())) {
+            throw new BizException(ResultCodeEnum.GOODS_CATEGORY_INVALID);
+        }
+        // 只允许挂到三级分类，避免商品挂在一级分类导致列表/统计口径混乱
+        if (category.getLevel() == null || category.getLevel() < 3) {
+            throw new BizException(ResultCodeEnum.GOODS_CATEGORY_INVALID);
+        }
+    }
+
+
+    @Override
+    public void publishGoods(GoodsSaveReqDTO dto) {
+        Long userId = StpUtil.getLoginIdAsLong();
+        Shop shop = requireOpenShop(userId);
+        validateCategory(dto.getCategoryId());
+
+        LocalDateTime now = LocalDateTime.now();
+        Goods goods = Goods.builder()
+                .shopId(shop.getId())
+                .categoryId(dto.getCategoryId())
+                .goodsName(dto.getGoodsName())
+                .subtitle(dto.getSubtitle())
+                .cover(dto.getCover())
+                .images(dto.getImages())
+                .origin(dto.getOrigin())
+                .plantMode(dto.getPlantMode())
+                .harvestTime(dto.getHarvestTime())
+                .shelfLifeDay(dto.getShelfLifeDay())
+                .unit(dto.getUnit())
+                .price(dto.getPrice())
+                .originPrice(dto.getOriginPrice())
+                .stock(dto.getStock())
+                .sales(0)
+                .version(0)
+                .detail(dto.getDetail())
+                // 新发布的商品一律下架 + 待审，审核通过后由农户自己上架
+                .status(GoodsStatusEnum.OFF_SALE.getCode())
+                .auditStatus(AuditStatusEnum.PENDING.getCode())
+                .deleted(0)
+                .createTime(now)
+                .updateTime(now)
+                .build();
+
+        goodsMapper.insert(goods);
+
+        log.info("商品发布成功, goodsId={}, shopId={}, userId={}", goods.getId(), shop.getId(), userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updateGoods(Long id, GoodsSaveReqDTO dto) {
+        Goods goods = requireOwnedGoods(id);
+        validateCategory(dto.getCategoryId());
+
+        Goods update = Goods.builder()
+                .id(goods.getId())
+                .categoryId(dto.getCategoryId())
+                .goodsName(dto.getGoodsName())
+                .subtitle(dto.getSubtitle())
+                .cover(dto.getCover())
+                .images(dto.getImages())
+                .origin(dto.getOrigin())
+                .plantMode(dto.getPlantMode())
+                .harvestTime(dto.getHarvestTime())
+                .shelfLifeDay(dto.getShelfLifeDay())
+                .unit(dto.getUnit())
+                .price(dto.getPrice())
+                .originPrice(dto.getOriginPrice())
+                .stock(dto.getStock())
+                .detail(dto.getDetail())
+                .status(GoodsStatusEnum.OFF_SALE.getCode())
+                .auditStatus(AuditStatusEnum.PENDING.getCode())
+                .updateTime(LocalDateTime.now())
+                .build();
+
+        goodsMapper.updateById(update);
+        log.info("商品已修改并重新进入待审, goodsId={}", id);
     }
 }

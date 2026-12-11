@@ -27,7 +27,7 @@ public class Category {
     /**
      * 父级分类ID（0表示顶级分类）
      */
-    private Long parentId;
+    private Long parentId = 0L;
 
     /**
      * 分类名称
@@ -37,7 +37,7 @@ public class Category {
     /**
      * 层级（1:一级分类 2:二级分类 3:三级分类）
      */
-    private Integer level;
+    private Integer level = 1;
 
     /**
      * 分类图标URL
@@ -52,5 +52,5 @@ public class Category {
     /**
      * 状态（0:禁用 1:启用）
      */
-    private Integer status;
+    private Integer status = 1;
 }

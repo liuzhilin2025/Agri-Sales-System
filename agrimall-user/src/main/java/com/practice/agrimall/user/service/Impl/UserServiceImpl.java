@@ -115,6 +115,7 @@ public class UserServiceImpl implements UserService {
     private static final int CHANGE_MOBILE_DAILY_LIMIT = 3;
     // 手机号格式，与 DTO 上的 @Pattern 保持一致
     private static final String MOBILE_REGEX = "^1[3-9]\\d{9}$";
+    private final UserService userService;
 
     private String generateUniqueUsername() {
         for (int i = 0; i < 5; i++) {
@@ -144,9 +145,7 @@ public class UserServiceImpl implements UserService {
         checkVerifyCode(vo.getVerifyCode(), vo.getMobile(), VerifyCodeTypeEnum.REGISTER.getPurpose());
 
         // 2. 手机号唯一性预检
-        QueryWrapper<User> wrapper = new QueryWrapper<>();
-        wrapper.eq("mobile", vo.getMobile());
-        Long count = userMapper.selectCount(wrapper);
+        Long count = userMapper.selectCount(Wrappers.<User>lambdaQuery().eq(User::getMobile, vo.getMobile()));
         if (count != null && count > 0) {
             throw new BizException(ResultCodeEnum.USER_MOBILE_EXISTS);
         }
@@ -170,10 +169,10 @@ public class UserServiceImpl implements UserService {
         try {
             userMapper.insert(user);
         } catch (DuplicateKeyException e) {
-            if (userMapper.selectCount(new QueryWrapper<User>().eq("mobile", vo.getMobile())) > 0) {
+            if (userMapper.selectCount(Wrappers.<User>lambdaQuery().eq(User::getMobile, vo.getMobile())) > 0) {
                 throw new BizException(ResultCodeEnum.USER_MOBILE_EXISTS);
             }
-            if (userMapper.selectCount(new QueryWrapper<User>().eq("username", username)) > 0) {
+            if (userMapper.selectCount(Wrappers.<User>lambdaQuery().eq(User::getUsername, username)) > 0) {
                 throw new BizException(ResultCodeEnum.USERNAME_EXISTS);
             }
             throw new BizException(ResultCodeEnum.SYSTEM_ERROR);

@@ -1,6 +1,8 @@
 package com.practice.agrimall.common.exception;
 
 import cn.dev33.satoken.exception.NotLoginException;
+import cn.dev33.satoken.exception.NotPermissionException;
+import cn.dev33.satoken.exception.NotRoleException;
 import com.practice.agrimall.common.enums.ResultCodeEnum;
 import com.practice.agrimall.common.utils.Result;
 import jakarta.servlet.http.HttpServletRequest;
@@ -91,8 +93,19 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(NotLoginException.class)
     @ResponseBody
-    public Result<Object> handleNotLogin(NotLoginException e) {
+    public Result<Object> handleNotLogin(HttpServletRequest request, NotLoginException e) {
+        log.warn("{} 未登录, type: {}", request.getRequestURI(), e.getType());
         return Result.fail(ResultCodeEnum.UNAUTHORIZED);
     }
 
+
+    /**
+     * 角色 / 权限校验不通过
+     */
+    @ExceptionHandler({NotRoleException.class, NotPermissionException.class})
+    @ResponseBody
+    public Result<Object> handleNotPermission(HttpServletRequest request, Exception e) {
+        log.warn("{} 鉴权失败, errorMessage: {}", request.getRequestURI(), e.getMessage());
+        return Result.fail(ResultCodeEnum.FORBIDDEN);
+    }
 }
